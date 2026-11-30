@@ -28,6 +28,10 @@ abstract class FileSystemContract {
         val symlink: ((link: String, target: String) -> Unit)? = null,
         /** Makes [path] unreadable; returns false when that is not possible here (running as root, for instance). */
         val denyRead: ((path: String) -> Boolean)? = null,
+        /** Characters this kind of server refuses in a name (SMB refuses " < > | : * ?); the odd-names test leaves such names out. */
+        val refusedChars: String = "",
+        /** The longest name, in bytes, this server can also delete again. */
+        val longestName: Int = 255,
     )
 
     protected abstract fun open(): Fixture
@@ -186,6 +190,7 @@ abstract class FileSystemContract {
 
     @Test fun namesInEveryScriptAndWithOddCharacters() {
         val odd = listOf("Фото відпустки 2024.jpg", "日本語のファイル.txt", "emoji 😀 file.txt", "a b  c.txt", "UPPER.TXT", "upper.txt", "ą-ę-ć.txt", "with'quote\".txt", "100% real & true.txt", "naïve résumé.pdf")
+            .filter { name -> name.none { it in fixture.refusedChars } }
         for ((i, name) in odd.withIndex()) write("/$name", "content $i")
         assertEquals(odd.sorted(), names("/"))
         for ((i, name) in odd.withIndex()) assertEquals("content $i", String(read("/$name")))
@@ -213,7 +218,7 @@ abstract class FileSystemContract {
     }
 
     @Test fun aNameOfTwoHundredFiftyFiveBytesWorks() {
-        val name = "x".repeat(251) + ".txt"
+        val name = "x".repeat(fixture.longestName - 4) + ".txt"
         write("/$name", "long name")
         assertEquals(listOf(name), names("/"))
     }

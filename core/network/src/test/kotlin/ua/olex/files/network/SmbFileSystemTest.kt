@@ -13,7 +13,9 @@ class SmbFileSystemTest : FileSystemContract() {
         assumeTrue("FILES_SMB_HOST is not set: no Samba server to test against", host != null)
         val fs = SmbFileSystem(host!!, System.getenv("FILES_SMB_PORT")?.toInt() ?: 445, System.getenv("FILES_SMB_SHARE") ?: "share", System.getenv("FILES_SMB_USER") ?: "files", System.getenv("FILES_SMB_PASSWORD") ?: "secret")
         // The contract starts from an empty share.
-        for (e in fs.list("/")) fs.delete(e.path, recursive = true)
-        return Fixture(fs = fs, close = { for (e in fs.list("/")) fs.delete(e.path, recursive = true); fs.close() })
+        fun empty() { for (e in fs.list("/")) runCatching { fs.delete(e.path, recursive = true) } }
+        empty()
+        // SMB refuses " < > | : * ? in names by protocol; Samba cannot delete a name of the full 255 bytes (it fails on close), so the long-name test uses 240.
+        return Fixture(fs = fs, close = { empty(); fs.close() }, refusedChars = "\"<>|:*?", longestName = 240)
     }
 }
