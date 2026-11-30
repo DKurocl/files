@@ -68,7 +68,7 @@ class FilesProfile {
             homeShown()
             // Search, Storage (the scan can take a while on a big phone), Apps, and home again.
             device.tab("Search"); check(device.wait(Until.hasObject(By.textContains("Search files and folders")), 8_000)) { "Search did not open" }
-            device.tab("Storage"); check(device.wait(Until.hasObject(By.text("Free up space")), 60_000)) { "Storage did not finish" }
+            device.tab("Storage"); check(device.wait(Until.hasObject(By.desc("Scan again")), 60_000)) { "Storage did not finish" }
             device.tab("Apps"); check(device.wait(Until.hasObject(By.text("Filter by name")), 20_000)) { "Apps did not load" }
             device.tab("Browse")
             homeShown()
