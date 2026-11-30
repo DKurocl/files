@@ -71,7 +71,9 @@ class FilesProfile {
             homeShown()
             // Search, Storage (the scan can take a while on a big phone), Apps, and home again.
             device.tab("Search"); check(device.wait(Until.hasObject(By.textContains("Search files and folders")), 8_000)) { "Search did not open. On screen: ${device.onScreen()}" }
-            device.tab("Browse"); homeShown() // a tab tapped from the Search page (keyboard up) is lost, so go through Browse
+            device.pressBack(); device.waitForIdle() // closes the keyboard of the Search page, or leaves the page; taps on the bar are lost while it is up
+            if (!device.hasObject(By.text("Add place"))) device.tab("Browse")
+            homeShown()
             device.tab("Storage"); check(device.wait(Until.hasObject(By.desc("Scan again")), 60_000)) { "Storage did not finish. On screen: ${device.onScreen()}" }
             device.tab("Browse"); homeShown()
             device.tab("Apps"); check(device.wait(Until.hasObject(By.text("Filter by name")), 20_000)) { "Apps did not load. On screen: ${device.onScreen()}" }
