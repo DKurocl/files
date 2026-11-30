@@ -179,3 +179,15 @@ sos
 flashlight_off
 view_in_ar
 ads_click
+select_all
+flip_to_back
+folder_zip
+android
+picture_as_pdf
+sd_card
+screenshot
+create_new_folder
+drive_file_move
+text_snippet
+audio_file
+video_file

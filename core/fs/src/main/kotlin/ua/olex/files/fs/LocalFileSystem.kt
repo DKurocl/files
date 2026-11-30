@@ -22,6 +22,9 @@ import ua.olex.files.model.Paths
 class LocalFileSystem(private val root: File = File("/"), override val id: String = "local") : FileSystem {
     private val rootPath: Path = root.toPath()
 
+    /** The real [File] behind a path, for the things that need one (opening with another app, a PDF renderer). */
+    fun toFile(path: String): File = real(path).toFile()
+
     private fun real(path: String): Path {
         val p = Paths.normalize(path)
         return if (p == Paths.ROOT) rootPath else rootPath.resolve(p.substring(1))

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Any file the owner opens or shares goes through a content URI of its real path. -->
+    <root-path name="root" path="." />
+</paths>

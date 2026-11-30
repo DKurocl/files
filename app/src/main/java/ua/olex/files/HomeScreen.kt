@@ -1,0 +1,44 @@
+package ua.olex.files
+
+import android.text.format.Formatter
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import ua.olex.family.Accent
+import ua.olex.family.AccentDisc
+import ua.olex.family.EmptyState
+import ua.olex.family.EntryIcon
+import ua.olex.family.FamilyGroup
+import ua.olex.family.FamilyRow
+import ua.olex.family.Glyph
+import ua.olex.family.PageScaffold
+import ua.olex.files.model.FileEntry
+import ua.olex.files.model.Paths
+
+/** What the home page lists, loaded off the main thread. */
+data class HomeData(val volumes: List<Volume>, val shortcuts: List<Pair<String, String>>, val recent: List<FileEntry>) {
+    companion object { val Empty = HomeData(emptyList(), emptyList(), emptyList()) }
+}
+
+@Composable
+fun HomeScreen(data: HomeData, bookmarks: List<String>, thumbnails: Thumbnails?, onFolder: (String) -> Unit, onFile: (FileEntry) -> Unit, onUnpin: (String) -> Unit) {
+    val context = LocalContext.current
+    PageScaffold("Files", onBack = null) {
+        if (data.volumes.isEmpty() && data.recent.isEmpty()) {
+            EmptyState(Glyph.FOLDER_OPEN, "No storage found", "Files could not list any storage on this phone.")
+            return@PageScaffold
+        }
+        FamilyGroup("Storage", data.volumes.map { v -> { place ->
+            val summary = if (v.total > 0) "${Formatter.formatShortFileSize(context, v.free)} free of ${Formatter.formatShortFileSize(context, v.total)}" else v.path
+            FamilyRow(place, v.label, summary, leading = { AccentDisc(if (v.removable) Glyph.SD_CARD else Glyph.SMARTPHONE, Accent.STORAGE) }, onClick = { onFolder(v.path) })
+        } })
+        FamilyGroup("Shortcuts", data.shortcuts.map { (label, path) -> { place ->
+            FamilyRow(place, label, Paths.normalize(path), leading = { EntryIcon(Glyph.FOLDER) }, onClick = { onFolder(path) })
+        } })
+        FamilyGroup("Pinned", bookmarks.map { path -> { place ->
+            FamilyRow(place, Paths.name(path).ifEmpty { "/" }, path, leading = { EntryIcon(Glyph.BOOKMARK) }, onLongClick = { onUnpin(path) }, onClick = { onFolder(path) })
+        } })
+        FamilyGroup("Recent", data.recent.take(12).map { e -> { place ->
+            FamilyRow(place, e.name, summaryOf(context, e), leading = { FileIcon(e, thumbnails) }, onClick = { onFile(e) })
+        } })
+    }
+}

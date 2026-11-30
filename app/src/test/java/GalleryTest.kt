@@ -30,21 +30,13 @@ import java.io.File
 /**
  * The design gate: every screen of the app is rendered here in light, dark and at 200 % font into
  * build/reports/ui-previews, and CI publishes them as one contact sheet (scripts/gallery_sheet.py).
- * Add every new screen to [screens]; a screen that is not rendered is not reviewed.
+ * Add every new screen to [Screens]; a screen that is not rendered is not reviewed.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w412dp-h915dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GalleryTest {
     @get:Rule val compose = createComposeRule()
-
-    private val screens: List<Pair<String, @Composable () -> Unit>> = listOf(
-        "home" to {
-            PageScaffold("Home", onBack = null, bottomBar = { FamilyNavBar(listOf(NavItem("Home", "home"), NavItem("Settings", "settings")), 0, {}) }) {
-                SwitchRow(RowPlace.Alone, "Sample setting", "Replace me", true) {}
-            }
-        },
-    )
 
     @Test fun rendersEveryScreen() {
         File("build/reports/ui-previews").mkdirs()
@@ -55,14 +47,14 @@ class GalleryTest {
             val (_, dark, scale) = variants[variant]
             val density = androidx.compose.ui.platform.LocalDensity.current
             androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, scale)) {
-                FamilyTheme(dark = dark) { Surface(Modifier.fillMaxSize(), color = Surfaces.page) { screens[screen].second() } }
+                FamilyTheme(dark = dark) { Surface(Modifier.fillMaxSize(), color = Surfaces.page) { Screens.all[screen].second() } }
             }
         }
-        for (screen in screens.indices) for (variant in variants.indices) {
+        for (screen in Screens.all.indices) for (variant in variants.indices) {
             compose.runOnIdle { state = screen to variant }
             compose.waitForIdle()
             val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
-            File("build/reports/ui-previews/${screens[screen].first}-${variants[variant].first}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File("build/reports/ui-previews/${Screens.all[screen].first}-${variants[variant].first}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
     }
 }

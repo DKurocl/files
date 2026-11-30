@@ -15,6 +15,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -166,6 +167,10 @@ fun FamilyRow(
     enabled: Boolean = true, danger: Boolean = false, leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null, toggle: Boolean? = null, selected: Boolean? = null,
     interaction: MutableInteractionSource = remember { MutableInteractionSource() },
+    /** A long press (for rows that can be selected, such as files). With it the row also reports its [highlighted] state as selected. */
+    onLongClick: (() -> Unit)? = null,
+    /** The row is part of a selection: it takes the container tone instead of the card tone. */
+    highlighted: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -177,24 +182,29 @@ fun FamilyRow(
         when {
             toggle != null -> { role = Role.Switch; toggleableState = ToggleableState(toggle) }
             selected != null -> { role = Role.RadioButton; this.selected = selected }
+            onLongClick != null -> this.selected = highlighted
         }
     }
+    val paper by animateColorAsState(if (highlighted) cs.secondaryContainer else Surfaces.card, MaterialTheme.motionScheme.fastEffectsSpec(), label = "Row tone")
     val content: @Composable () -> Unit = {
         Row(Modifier.heightIn(min = UiTokens.rowMinHeight).padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             leading?.invoke()
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge, color = if (danger) cs.error else cs.onSurface)
+                Text(title, style = MaterialTheme.typography.bodyLarge, color = if (danger) cs.error else if (highlighted) cs.onSecondaryContainer else cs.onSurface)
                 if (summary != null) AnimatedContent(summary, label = "Row summary", transitionSpec = { fadeIn(enter) togetherWith fadeOut(exit) }) {
-                    Text(it, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = if (highlighted) cs.onSecondaryContainer else cs.onSurfaceVariant)
                 }
             }
             trailing?.invoke()
         }
     }
-    if (onClick != null) Surface(onClick = onClick, enabled = enabled, shape = shape, color = Surfaces.card, interactionSource = interaction,
+    if (onClick != null && onLongClick != null) Surface(shape = shape, color = paper, modifier = modifier.fillMaxWidth().then(semantics)) {
+        Box(Modifier.combinedClickable(enabled = enabled, interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick, onLongClick = onLongClick)) { content() }
+    }
+    else if (onClick != null) Surface(onClick = onClick, enabled = enabled, shape = shape, color = paper, interactionSource = interaction,
         modifier = modifier.fillMaxWidth().then(semantics), content = content)
-    else Surface(shape = shape, color = Surfaces.card, modifier = modifier.fillMaxWidth().then(semantics), content = content)
+    else Surface(shape = shape, color = paper, modifier = modifier.fillMaxWidth().then(semantics), content = content)
 }
 
 /** The bare light-grey icon of an entry that opens a sub-page one level below the top: no container, no colour. */
@@ -280,14 +290,17 @@ fun FamilyTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modi
 @Composable
 fun PageScaffold(
     title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, actions: @Composable RowScope.() -> Unit = {}, overflow: (() -> Unit)? = null,
-    bottomBar: @Composable () -> Unit = {}, floatingActionButton: @Composable () -> Unit = {}, fab: FabState? = null, content: @Composable ColumnScope.() -> Unit,
+    bottomBar: @Composable () -> Unit = {}, floatingActionButton: @Composable () -> Unit = {}, fab: FabState? = null,
+    /** False for a page whose content scrolls by itself (a lazy list): the page then gives it the room left and does not scroll. */
+    scroll: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     if (onBack != null) androidx.activity.compose.BackHandler(onBack = onBack)
     androidx.compose.material3.Scaffold(modifier = modifier, containerColor = Surfaces.page, bottomBar = bottomBar, floatingActionButton = floatingActionButton) { insets ->
         Column(Modifier.padding(insets).fillMaxSize()) {
             FamilyTopBar(title, onBack, Modifier.statusBarsPadding().padding(top = 4.dp), actions, overflow)
-            Column(Modifier.weight(1f).let { if (fab != null) it.fabScroll(fab) else it }.verticalScroll(rememberScrollState()).padding(horizontal = UiTokens.pageGutter, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            Column(Modifier.weight(1f).let { if (fab != null) it.fabScroll(fab) else it }.let { if (scroll) it.verticalScroll(rememberScrollState()) else it }
+                .padding(horizontal = UiTokens.pageGutter, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
     }
 }

@@ -185,5 +185,17 @@ value class Glyph(val codepoint: Int) {
         val FLASHLIGHT_OFF = Glyph(0xF00A)
         val VIEW_IN_AR = Glyph(0xEFC9)
         val ADS_CLICK = Glyph(0xE762)
+        val SELECT_ALL = Glyph(0xE162)
+        val FLIP_TO_BACK = Glyph(0xE882)
+        val FOLDER_ZIP = Glyph(0xEB2C)
+        val ANDROID = Glyph(0xE859)
+        val PICTURE_AS_PDF = Glyph(0xE415)
+        val SD_CARD = Glyph(0xE623)
+        val SCREENSHOT = Glyph(0xF056)
+        val CREATE_NEW_FOLDER = Glyph(0xE2CC)
+        val DRIVE_FILE_MOVE = Glyph(0xE9A1)
+        val TEXT_SNIPPET = Glyph(0xF1C6)
+        val AUDIO_FILE = Glyph(0xEB82)
+        val VIDEO_FILE = Glyph(0xEB87)
     }
 }
