@@ -354,6 +354,14 @@ class FilesAppTest {
         ua.olex.files.archive.Archives.open(made).use { r -> assertEquals(setOf("Notes.txt", "data.bin"), r.entries.map { it.path }.toSet()) }
     }
 
+    @Test @Config(sdk = [35], qualifiers = "w900dp-h700dp-xhdpi") fun onAWideScreenTheFolderAndThePreviewSitSideBySide() {
+        show(); openStorage()
+        rule.onNodeWithText("Pick a file").assertIsDisplayed()
+        rule.onNodeWithText("Notes.txt").performClick(); rule.waitForIdle()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Купити хліб", substring = true) > 0 }
+        rule.onNodeWithText("data.bin").assertIsDisplayed()
+    }
+
     @Test fun archiveNamesAreRecognisedAndPlainFilesAreNot() {
         assertTrue(looksLikeArchive("a.ZIP")); assertTrue(looksLikeArchive("b.tar.gz")); assertTrue(looksLikeArchive("c.7z")); assertTrue(looksLikeArchive("d.rar"))
         assertFalse(looksLikeArchive("notes.txt")); assertFalse(looksLikeArchive("app.apk"))

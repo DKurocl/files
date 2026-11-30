@@ -22,9 +22,9 @@ data class HomeData(val volumes: List<Volume>, val shortcuts: List<Pair<String, 
 }
 
 @Composable
-fun HomeScreen(data: HomeData, bookmarks: List<String>, thumbnails: Thumbnails?, onFolder: (String) -> Unit, onFile: (FileEntry) -> Unit, onUnpin: (String) -> Unit, onTrash: () -> Unit, onPlace: (Place) -> Unit = {}, onPlaceMenu: (Place) -> Unit = {}, onAddPlace: () -> Unit = {}, bottomBar: @Composable () -> Unit = {}) {
+fun HomeScreen(data: HomeData, bookmarks: List<String>, thumbnails: Thumbnails?, onFolder: (String) -> Unit, onFile: (FileEntry) -> Unit, onUnpin: (String) -> Unit, onTrash: () -> Unit, onPlace: (Place) -> Unit = {}, onPlaceMenu: (Place) -> Unit = {}, onAddPlace: () -> Unit = {}, bottomBar: @Composable () -> Unit = {}, onSettings: (() -> Unit)? = null) {
     val context = LocalContext.current
-    PageScaffold("Files", onBack = null, bottomBar = bottomBar) {
+    PageScaffold("Files", onBack = null, bottomBar = bottomBar, actions = { if (onSettings != null) ua.olex.family.HeaderAction(Glyph.SETTINGS, "Settings", onSettings) }) {
         if (data.volumes.isEmpty() && data.recent.isEmpty()) {
             EmptyState(Glyph.FOLDER_OPEN, "No storage found", "Files could not list any storage on this phone.")
             return@PageScaffold

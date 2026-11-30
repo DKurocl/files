@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android)
     alias(libs.plugins.compose)
+    alias(libs.plugins.baselineprofile)
 }
 android {
     namespace = "ua.olex.files"
@@ -44,6 +45,8 @@ dependencies {
     implementation(project(":core:apps"))
     implementation(project(":core:network"))
     implementation(libs.shizuku.provider)
+    implementation(libs.profileinstaller)
+    baselineProfile(project(":benchmark"))
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.coroutines.android)
@@ -61,3 +64,9 @@ dependencies {
     androidTestImplementation(libs.coroutines.android)
 }
 
+
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+    filter { include("ua.olex.files.**") }
+}

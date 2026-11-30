@@ -5,6 +5,10 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -103,6 +107,7 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
         var trashOpen by rememberSaveable { mutableStateOf(false) }
         var properties by rememberSaveable { mutableStateOf<String?>(null) }
         var batch by rememberSaveable { mutableStateOf(false) }
+        var settingsOpen by rememberSaveable { mutableStateOf(false) }
         var tab by rememberSaveable { mutableIntStateOf(0) }
         val search = remember { SearchController(services.browseFs, { services.volumes().map { it.path } }, scope, MediaIndex(context)::find) }
         val searchState by search.state.collectAsState()
@@ -160,8 +165,12 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
         val labels = remember(volumes) { volumes.associate { it.path to it.label } }
         val listStates = remember { mutableMapOf<String, LazyListState>() }
         val gridStates = remember { mutableMapOf<String, LazyGridState>() }
+        val wide = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp() } >= 720.dp
+        // On a wide screen a folder and the preview of its file sit side by side, so the preview is not a route of its own there.
+        val split = wide && tab == 0 && state.path != null && archive == null && !trashOpen && !options && !batch && properties == null && !settingsOpen
         val route = when {
-            preview != null -> "preview:$preview"; properties != null -> "properties:$properties"; batch -> "batch"; options -> "options"; trashOpen -> "trash"; archive != null -> "archive"
+            split -> "folder"
+            settingsOpen -> "settings"; preview != null -> "preview:$preview"; properties != null -> "properties:$properties"; batch -> "batch"; options -> "options"; trashOpen -> "trash"; archive != null -> "archive"
             tab == 1 -> "search"; tab == 2 -> if (storageList != null) "storage-list" else "storage"
             tab == 3 -> if (appsPermissions) "permissions" else if (appDetail != null) "app" else "apps"
             state.path == null -> "home"; else -> "folder"
@@ -196,6 +205,8 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
             }
         }
         Box {
+            Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) {
             AnimatedContent(route, label = "Files route", transitionSpec = { fadeIn(effects) togetherWith fadeOut(fast) }) { r ->
                 when {
                     r.startsWith("preview:") -> {
@@ -291,6 +302,10 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                             }
                         }
                     }
+                    r == "settings" -> SettingsPage(state.showHidden, state.grid, services.hasAccess(), shizukuState, context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty(),
+                        vm::setShowHidden, vm::setGrid, { services.launcher.openAccessSettings() },
+                        { when (AppDataNotice.of(shizukuState).action) { ShizukuAction.Install -> services.launcher.openUrl(SHIZUKU_URL); ShizukuAction.OpenApp -> services.launcher.openShizuku(); ShizukuAction.Allow -> services.shizuku.requestPermission(); null -> services.launcher.openShizuku() } },
+                        { settingsOpen = false })
                     r == "options" -> OptionsPage(state.grid, state.showHidden, state.sort, state.path in state.bookmarks, vm::setGrid, vm::setShowHidden, vm::setSort, { state.path?.let(vm::toggleBookmark) }, { options = false })
                     r == "trash" -> TrashScreen(trashItems, trashNotice, services.thumbnails,
                         onRestore = { item -> scope.launch(Dispatchers.IO) { trashNotice = runCatching { "Restored to ${services.ops.trash.restore(item)}." }.getOrElse { "Could not restore ${item.name}." }; trashTick++ } },
@@ -298,7 +313,7 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                         onEmpty = { scope.launch(Dispatchers.IO) { trashNotice = runCatching { "Removed ${services.ops.trash.empty()} items." }.getOrElse { "Could not empty the trash." }; trashTick++ } },
                         onDismissNotice = { trashNotice = null }, onBack = { trashOpen = false; trashNotice = null })
                     r == "home" -> HomeScreen(home, state.bookmarks, services.thumbnails, vm::open, { preview = it.path }, vm::toggleBookmark, { trashOpen = true },
-                        bottomBar = nav, onPlace = { p -> vm.open(p.root) }, onPlaceMenu = { p -> placeTest = null; placeDialog = PlaceDialogState(p) }, onAddPlace = { placeTest = null; placeDialog = PlaceDialogState(null) })
+                        bottomBar = nav, onSettings = { settingsOpen = true }, onPlace = { p -> vm.open(p.root) }, onPlaceMenu = { p -> placeTest = null; placeDialog = PlaceDialogState(p) }, onAddPlace = { placeTest = null; placeDialog = PlaceDialogState(null) })
                     else -> {
                         val path = state.path ?: return@AnimatedContent
                         FolderScreen(state, labels, services.thumbnails, listStates.getOrPut(path) { LazyListState() }, gridStates.getOrPut(path) { LazyGridState() }, if (operations.isEmpty()) null else ({ OperationsCard(operations) { op -> services.center.dismiss(op) } }),
@@ -314,6 +329,15 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                             })
                     }
                 }
+            }
+            }
+            if (split) Box(Modifier.weight(1f)) {
+                val pv = preview
+                if (pv != null) {
+                    val entry = services.browseFs.stat(pv) ?: FileEntry(pv, false)
+                    PreviewScreen(entry, services.fileOf(entry), { services.launcher.openWith(services.fileOf(entry)) }, { services.launcher.share(listOf(services.fileOf(entry))) }, { preview = null })
+                } else PageScaffold("Preview", onBack = null) { EmptyState(Glyph.DESCRIPTION, "Pick a file", "Its preview opens here, next to the folder.") }
+            }
             }
             when (val d = dialog) {
                 FolderDialog.New -> NewItemDialog({ folder, name -> dialog = null; if (folder) vm.createFolder(name) else vm.createFile(name) }, { dialog = null })

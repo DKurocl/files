@@ -24,8 +24,13 @@ sshd = "2.20.1"
 tomcat = "11.0.29"
 org-json = "20250517"
 androidx-junit = "1.3.0"
+benchmark = "1.5.0"
+uiautomator = "2.3.0"
+profileinstaller = "1.4.1"
 test-runner = "1.7.0"
 [plugins]
+android-test = { id = "com.android.test", version.ref = "agp" }
+baselineprofile = { id = "androidx.baselineprofile", version.ref = "benchmark" }
 android = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
@@ -58,6 +63,9 @@ tomcat-embed = { module = "org.apache.tomcat.embed:tomcat-embed-core", version.r
 shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
 shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
 libarchive = { module = "me.zhanghai.android.libarchive:library", version.ref = "libarchive" }
+benchmark-macro = { module = "androidx.benchmark:benchmark-macro-junit4", version.ref = "benchmark" }
+test-uiautomator = { module = "androidx.test.uiautomator:uiautomator", version.ref = "uiautomator" }
+profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileinstaller" }
 androidx-junit = { module = "androidx.test.ext:junit", version.ref = "androidx-junit" }
 test-runner = { module = "androidx.test:runner", version.ref = "test-runner" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
