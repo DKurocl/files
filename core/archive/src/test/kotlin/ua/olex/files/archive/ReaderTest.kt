@@ -12,7 +12,7 @@ import org.junit.Test
 class ReaderTest {
     private val temp = Files.createTempDirectory("archive-test").toFile()
 
-    private fun open(name: String, password: String? = null) = Archives.open(Fixtures.file(name), temp, password?.toCharArray())
+    private fun open(name: String, password: String? = null) = Archives.open(Fixtures.file(name), password?.toCharArray())
 
     private fun assertWholeTree(name: String, password: String? = null) {
         open(name, password).use { reader ->
@@ -89,7 +89,7 @@ class ReaderTest {
 
     @Test fun notAnArchiveIsRefused() {
         val text = File(temp, "x.zip").also { it.writeText("hello") }
-        try { Archives.open(text, temp).close(); fail("opened text") } catch (_: UnsupportedArchive) {}
+        try { Archives.open(text).close(); fail("opened text") } catch (_: UnsupportedArchive) {}
     }
 
     @Test fun pathsThatLeaveTheirFolderAreDropped() {

@@ -72,10 +72,10 @@ object Archiver {
      * everything under it); [baseFolder] is the archive folder being looked at, so a selection inside
      * "docs/deep" lands as "deep/..." and not "docs/deep/...". A taken name asks [resolver].
      */
-    fun extract(engine: OperationEngine, fs: FileSystem, archive: File, tempDir: File, password: CharArray?, only: Set<String>?, baseFolder: String,
+    fun extract(engine: OperationEngine, fs: FileSystem, archive: File, password: CharArray?, only: Set<String>?, baseFolder: String,
                 targetDir: String, resolver: ConflictResolver): Operation =
         engine.run(OpKind.Extract, "Extracting ${archive.name}") { work ->
-            Archives.open(archive, tempDir, password).use { reader ->
+            Archives.open(archive, password).use { reader ->
                 val chosen = reader.entries.filter { e -> only == null || only.any { s -> e.path == s || e.path.startsWith("$s/") } }
                 val base = baseFolder.trim('/')
                 fun relative(path: String): String? = when {

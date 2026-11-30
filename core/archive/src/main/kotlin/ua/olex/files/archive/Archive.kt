@@ -86,16 +86,15 @@ internal val EMPTY: InputStream = java.io.ByteArrayInputStream(ByteArray(0))
 
 object Archives {
     /**
-     * Opens [file] as an archive. [tempDir] is where a format that cannot stream (RAR) puts one entry
-     * at a time while it is read. Throws [PasswordRequired] or [WrongPassword] for an encrypted one,
+     * Opens [file] as an archive. Throws [PasswordRequired] or [WrongPassword] for an encrypted one,
      * [UnsupportedArchive] for something that is not an archive.
      */
-    fun open(file: File, tempDir: File, password: CharArray? = null): ArchiveReader {
+    fun open(file: File, password: CharArray? = null): ArchiveReader {
         val format = ArchiveFormats.detect(file) ?: throw UnsupportedArchive("Not an archive Files can read: ${file.name}")
         return when (format) {
             ArchiveFormat.Zip -> ZipReader(file, password)
             ArchiveFormat.SevenZ -> SevenZReader(file, password)
-            ArchiveFormat.Rar -> RarReader(file, tempDir)
+            ArchiveFormat.Rar -> RarReader(file)
             ArchiveFormat.Tar, ArchiveFormat.TarGz, ArchiveFormat.TarXz, ArchiveFormat.TarBz2 -> TarReader(file, format)
             ArchiveFormat.Gz, ArchiveFormat.Xz, ArchiveFormat.Bz2 -> SingleFileReader(file, format)
         }

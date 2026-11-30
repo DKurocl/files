@@ -336,7 +336,7 @@ class FilesAppTest {
         rule.onNode(hasText("Create") and hasClickAction()).performClick()
         waitFor("archive made") { root.listFiles { f -> f.name.endsWith(".7z") }!!.isNotEmpty() }
         val made = root.listFiles { f -> f.name.endsWith(".7z") }!!.single()
-        ua.olex.files.archive.Archives.open(made, File(root, "tmp")).use { r -> assertEquals(setOf("Notes.txt", "data.bin"), r.entries.map { it.path }.toSet()) }
+        ua.olex.files.archive.Archives.open(made).use { r -> assertEquals(setOf("Notes.txt", "data.bin"), r.entries.map { it.path }.toSet()) }
     }
 
     @Test fun archiveNamesAreRecognisedAndPlainFilesAreNot() {

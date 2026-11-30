@@ -26,10 +26,9 @@ class ArchiverTest {
     private val fs = LocalFileSystem(File("/"))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val engine = OperationEngine(fs, scope)
-    private val temp = File(root, "tmp")
     private val keepBoth = ConflictResolver { Resolution(ConflictPolicy.KeepBoth) }
 
-    @Before fun setUp() { temp.mkdirs() }
+    @Before fun setUp() {}
     @After fun tearDown() { root.deleteRecursively() }
 
     private fun dir(name: String) = File(root, name).also { it.mkdirs() }
@@ -38,7 +37,7 @@ class ArchiverTest {
     private val expectedDigests get() = Fixtures.files.mapValues { it.value.second }
 
     private fun extract(name: String, into: File, password: String? = null, only: Set<String>? = null, base: String = "", resolver: ConflictResolver = keepBoth) = runBlocking {
-        withTimeout(60_000) { Archiver.extract(engine, fs, Fixtures.file(name), temp, password?.toCharArray(), only, base, into.path, resolver).await() }
+        withTimeout(60_000) { Archiver.extract(engine, fs, Fixtures.file(name), password?.toCharArray(), only, base, into.path, resolver).await() }
     }
 
     @Test fun extractingEveryFormatGivesTheExactTree() {
@@ -64,7 +63,7 @@ class ArchiverTest {
             assertTrue(target.isFile); assertFalse(File(root, ".${target.name}.part").exists())
             assertEquals(format, ArchiveFormats.detect(target))
             val out = dir("unpacked-${target.name}")
-            val p = runBlocking { withTimeout(60_000) { Archiver.extract(engine, fs, target, temp, password?.toCharArray(), null, "", out.path, keepBoth).await() } }
+            val p = runBlocking { withTimeout(60_000) { Archiver.extract(engine, fs, target, password?.toCharArray(), null, "", out.path, keepBoth).await() } }
             assertEquals("${format.label} ${p.problems}", OpState.Done, p.state)
             assertEquals("${format.label} password=${password != null}", expectedDigests, digests(out))
             assertTrue("empty folder survives ${format.label}", File(out, "docs/empty folder").isDirectory)
@@ -76,8 +75,8 @@ class ArchiverTest {
         for (format in listOf(ArchiveFormat.Zip, ArchiveFormat.SevenZ)) {
             val target = File(root, "locked.${format.extension}")
             runBlocking { Archiver.compress(engine, fs, listOf(File(source, "readme.txt").path), target, format, "pw".toCharArray()).await() }
-            Archives.open(target, temp, "pw".toCharArray()).use { assertTrue("${format.label} is protected", it.needsPassword) }
-            try { Archives.open(target, temp, "other".toCharArray()).close(); throw AssertionError("opened with a wrong password") } catch (_: WrongPassword) {}
+            Archives.open(target, "pw".toCharArray()).use { assertTrue("${format.label} is protected", it.needsPassword) }
+            try { Archives.open(target, "other".toCharArray()).close(); throw AssertionError("opened with a wrong password") } catch (_: WrongPassword) {}
         }
     }
 
@@ -150,4 +149,4 @@ class ArchiverTest {
     }
 }
 
-private object ArchiveReaderSize { fun of(f: File): Long = Archives.open(f, f.parentFile).use { r -> r.entries.sumOf { maxOf(it.size, 0) } } }
+private object ArchiveReaderSize { fun of(f: File): Long = Archives.open(f).use { r -> r.entries.sumOf { maxOf(it.size, 0) } } }

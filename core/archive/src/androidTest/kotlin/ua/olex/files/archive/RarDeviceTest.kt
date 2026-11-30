@@ -31,7 +31,7 @@ class RarDeviceTest {
     }
 
     private fun assertWholeTree(name: String) {
-        Archives.open(fixture(name), File(work, "tmp")).use { reader ->
+        Archives.open(fixture(name)).use { reader ->
             assertEquals(ArchiveFormat.Rar, reader.format)
             val listed = reader.entries
             assertEquals("$name files", files.keys().asSequence().toSet(), listed.filter { !it.isDirectory }.map { it.path }.toSet())
@@ -42,7 +42,6 @@ class RarDeviceTest {
             val digests = HashMap<String, String>()
             reader.read { e, data -> if (!e.isDirectory) digests[e.path] = sha256(data) }
             assertEquals("$name content", files.keys().asSequence().associateWith { files.getJSONObject(it).getString("sha256") }, digests)
-            assertTrue("temporary entries are cleaned up", File(work, "tmp").list().orEmpty().isEmpty())
         }
     }
 
@@ -52,7 +51,7 @@ class RarDeviceTest {
     @Test fun rar5Stored() = assertWholeTree("rar5-stored.rar")
 
     @Test fun readingOnlyNamedEntries() {
-        Archives.open(fixture("rar5.rar"), File(work, "tmp")).use { r ->
+        Archives.open(fixture("rar5.rar")).use { r ->
             val got = mutableListOf<String>()
             r.read(setOf("readme.txt", "docs/note.txt")) { e, d -> got += e.path; d.readBytes() }
             assertEquals(setOf("readme.txt", "docs/note.txt"), got.toSet()); assertEquals(2, got.size)

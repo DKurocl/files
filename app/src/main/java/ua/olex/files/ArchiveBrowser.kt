@@ -27,7 +27,7 @@ sealed interface ArchiveState {
 }
 
 /** Looking inside one archive like a folder tree: which folder, what is selected, whether a password is needed. The archive is read once to list it; extracting reads it again. */
-class ArchiveBrowser(val file: File, private val tempDir: File, private val scope: CoroutineScope, private val io: CoroutineDispatcher = Dispatchers.IO) {
+class ArchiveBrowser(val file: File, private val scope: CoroutineScope, private val io: CoroutineDispatcher = Dispatchers.IO) {
     private val _state = MutableStateFlow<ArchiveState>(ArchiveState.Loading)
     val state: StateFlow<ArchiveState> = _state
 
@@ -39,7 +39,7 @@ class ArchiveBrowser(val file: File, private val tempDir: File, private val scop
         _state.value = ArchiveState.Loading
         scope.launch {
             val chars = typed?.toCharArray()
-            val result = withContext(io) { runCatching { Archives.open(file, tempDir, chars).use { Triple(it.format, it.entries, it.needsPassword) } } }
+            val result = withContext(io) { runCatching { Archives.open(file, chars).use { Triple(it.format, it.entries, it.needsPassword) } } }
             result.fold({ (format, entries, protected) ->
                 // A protected archive that lists without a password (ZIP) still gets asked at once, so extracting never stops half way for it.
                 if (protected && chars == null) { _state.value = ArchiveState.NeedsPassword(wrong = false); return@fold }

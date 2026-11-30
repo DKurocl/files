@@ -98,7 +98,7 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
         var archive by rememberSaveable { mutableStateOf<String?>(null) }
         var archiveDialog by remember { mutableStateOf<ArchiveDialog?>(null) }
         var archiveNotice by remember { mutableStateOf<String?>(null) }
-        val browser = remember(archive) { archive?.let { ArchiveBrowser(File(it), File(services.tempDir, "rar"), scope).also(ArchiveBrowser::open) } }
+        val browser = remember(archive) { archive?.let { ArchiveBrowser(File(it), scope).also(ArchiveBrowser::open) } }
         val archiveState by (browser?.state ?: remember { MutableStateFlow<ArchiveState>(ArchiveState.Loading) }).collectAsState()
         var dialog by remember { mutableStateOf<FolderDialog?>(null) }
         var trashTick by remember { mutableIntStateOf(0) }
