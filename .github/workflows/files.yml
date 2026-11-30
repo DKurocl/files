@@ -26,7 +26,7 @@ jobs:
       - name: Test, lint and assemble with R8
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/
-        run: ./gradlew --stacktrace :core:model:test :core:fs:testDebugUnitTest :core:ops:testDebugUnitTest :core:archive:testDebugUnitTest :app:testDebugUnitTest :family:testDebugUnitTest :app:lintRelease :core:fs:lintRelease :core:ops:lintRelease :core:archive:lintRelease :app:assembleRelease
+        run: ./gradlew --stacktrace :core:model:test :core:fs:testDebugUnitTest :core:ops:testDebugUnitTest :core:archive:testDebugUnitTest :core:network:testDebugUnitTest :app:testDebugUnitTest :family:testDebugUnitTest :app:lintRelease :core:fs:lintRelease :core:ops:lintRelease :core:archive:lintRelease :core:network:lintRelease :app:assembleRelease
       - name: Build the design gallery contact sheet
         run: |
           python3 -m venv "$RUNNER_TEMP/files-gallery"
@@ -94,6 +94,51 @@ jobs:
             app/build/outputs/androidTest-results/
             app/build/reports/androidTests/
 
+  network:
+    # SMB has no server that runs on the JVM, so its contract test talks to a real Samba in a container.
+    # SFTP (Apache MINA) and WebDAV (Tomcat) servers run inside the verify job's tests.
+    runs-on: ubuntu-24.04
+    services:
+      samba:
+        image: dperson/samba
+        env:
+          USER: "files;secret"
+          SHARE: "share;/share;yes;no;no;files;none;files"
+        ports:
+          - 445:445
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install pinned SDK
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.1/android.jar" || ! -x "$ANDROID_HOME/build-tools/37.0.0/aapt" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;37.0.0'
+          fi
+      - name: Wait for Samba
+        run: |
+          for i in $(seq 1 30); do (echo > /dev/tcp/127.0.0.1/445) 2>/dev/null && break; sleep 2; done
+          (echo > /dev/tcp/127.0.0.1/445)
+      - name: SMB contract against Samba
+        env:
+          FILES_SMB_HOST: 127.0.0.1
+          FILES_SMB_PORT: "445"
+          FILES_SMB_SHARE: share
+          FILES_SMB_USER: files
+          FILES_SMB_PASSWORD: secret
+        run: ./gradlew --stacktrace :core:network:testDebugUnitTest --tests '*SmbFileSystemTest*'
+      - name: Say how many SMB tests ran
+        if: always()
+        run: python3 -c "import glob,xml.etree.ElementTree as E;r=[E.parse(f).getroot() for f in glob.glob('core/network/build/test-results/testDebugUnitTest/*SmbFileSystemTest*.xml')];print('FILES_SMB_TESTS tests=%s failures=%s skipped=%s'%tuple(sum(int(x.get(k)) for x in r) for k in ('tests','failures','skipped')))"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: files-network
+          path: core/network/build/reports/tests/
+
   sign:
     needs: [verify]
     if: github.ref == 'refs/heads/main'
@@ -143,7 +188,7 @@ jobs:
   # Publishes the signed APK as a GitHub release for Obtainium, only for a commit whose message
   # starts with "Release ", and only after signing and the owner certificate check passed.
   release:
-    needs: [sign, emulator]
+    needs: [sign, emulator, network]
     if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release ')
     runs-on: ubuntu-24.04
     permissions:

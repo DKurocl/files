@@ -15,6 +15,13 @@ xz = "1.12"
 zip4j = "2.11.6"
 libarchive = "1.1.6"
 shizuku = "13.1.5"
+okhttp = "5.5.1"
+sshj = "0.41.2"
+smbj = "0.15.0"
+bouncycastle = "1.87"
+slf4j = "2.0.20"
+sshd = "2.20.1"
+tomcat = "11.0.29"
 org-json = "20250517"
 androidx-junit = "1.3.0"
 test-runner = "1.7.0"
@@ -38,6 +45,16 @@ commons-compress = { module = "org.apache.commons:commons-compress", version.ref
 xz = { module = "org.tukaani:xz", version.ref = "xz" }
 zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
 org-json = { module = "org.json:json", version.ref = "org-json" }
+okhttp = { module = "com.squareup.okhttp3:okhttp", version.ref = "okhttp" }
+sshj = { module = "com.hierynomus:sshj", version.ref = "sshj" }
+smbj = { module = "com.hierynomus:smbj", version.ref = "smbj" }
+bc-prov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+bc-pkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
+slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
+sshd-core = { module = "org.apache.sshd:sshd-core", version.ref = "sshd" }
+sshd-sftp = { module = "org.apache.sshd:sshd-sftp", version.ref = "sshd" }
+tomcat-embed = { module = "org.apache.tomcat.embed:tomcat-embed-core", version.ref = "tomcat" }
 shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
 shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
 libarchive = { module = "me.zhanghai.android.libarchive:library", version.ref = "libarchive" }

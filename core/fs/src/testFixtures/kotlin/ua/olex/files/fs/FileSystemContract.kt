@@ -36,7 +36,7 @@ abstract class FileSystemContract {
     protected val fs: FileSystem get() = fixture.fs
 
     @Before fun setUpFixture() { fixture = open() }
-    @After fun tearDownFixture() { fixture.close() }
+    @After fun tearDownFixture() { if (::fixture.isInitialized) fixture.close() }
 
     private fun write(path: String, bytes: ByteArray) = fs.openWrite(path).use { it.write(bytes) }
     private fun write(path: String, text: String) = write(path, text.toByteArray())
