@@ -14,9 +14,11 @@ if [[ $status -ne 0 ]]; then
 from pathlib import Path
 from xml.etree import ElementTree as ET
 for report in list(Path('app/build/outputs').rglob('TEST-*.xml')) + list(Path('core/archive/build/outputs').rglob('TEST-*.xml')):
-    for failure in ET.parse(report).getroot().iter('failure'):
-        print(failure.attrib.get('message', ''))
-        print((failure.text or '')[:4000])
+    for case in ET.parse(report).getroot().iter('testcase'):
+        for failure in case.iter('failure'):
+            print('FAILED', case.attrib.get('name'))
+            print(failure.attrib.get('message', ''))
+            print((failure.text or '')[:3000])
 PY
     exit $status
 fi
