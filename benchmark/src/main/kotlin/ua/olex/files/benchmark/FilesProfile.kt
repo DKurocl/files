@@ -35,6 +35,9 @@ private fun UiDevice.tab(name: String) {
     error("No tab $name")
 }
 
+/** What is on screen, for a failure message: the texts and descriptions of everything that has one. */
+private fun UiDevice.onScreen(): String = findObjects(By.pkg(APP)).mapNotNull { it.text ?: it.contentDescription }.distinct().joinToString(" | ")
+
 @RunWith(AndroidJUnit4::class)
 class FilesProfile {
     @get:Rule val profile = BaselineProfileRule()
@@ -67,9 +70,9 @@ class FilesProfile {
             device.pressBack()
             homeShown()
             // Search, Storage (the scan can take a while on a big phone), Apps, and home again.
-            device.tab("Search"); check(device.wait(Until.hasObject(By.textContains("Search files and folders")), 8_000)) { "Search did not open" }
-            device.tab("Storage"); check(device.wait(Until.hasObject(By.desc("Scan again")), 60_000)) { "Storage did not finish" }
-            device.tab("Apps"); check(device.wait(Until.hasObject(By.text("Filter by name")), 20_000)) { "Apps did not load" }
+            device.tab("Search"); check(device.wait(Until.hasObject(By.textContains("Search files and folders")), 8_000)) { "Search did not open. On screen: ${device.onScreen()}" }
+            device.tab("Storage"); check(device.wait(Until.hasObject(By.desc("Scan again")), 60_000)) { "Storage did not finish. On screen: ${device.onScreen()}" }
+            device.tab("Apps"); check(device.wait(Until.hasObject(By.text("Filter by name")), 20_000)) { "Apps did not load. On screen: ${device.onScreen()}" }
             device.tab("Browse")
             homeShown()
         }
