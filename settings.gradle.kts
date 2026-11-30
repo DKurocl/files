@@ -12,4 +12,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "Files"
-include(":app", ":core:fs", ":core:model", ":core:ops", ":family")
+include(":app", ":core:archive", ":core:fs", ":core:model", ":core:ops", ":family")
