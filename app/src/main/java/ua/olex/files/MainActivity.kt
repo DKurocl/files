@@ -18,7 +18,7 @@ import ua.olex.family.splashReveal
 class MainActivity : ComponentActivity() {
     private val services by lazy { (application as FilesApplication).services }
     private val viewModel: BrowseViewModel by viewModels {
-        viewModelFactory { initializer { BrowseViewModel(services.browseFs, services.prefs, { services.volumes().map { it.path }.toSet() }) } }
+        viewModelFactory { initializer { BrowseViewModel(services.browseFs, services.prefs, { services.volumes().map { it.path }.toSet() + services.places?.all().orEmpty().map { it.root } }) } }
     }
     
 

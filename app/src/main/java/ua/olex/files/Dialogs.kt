@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,7 +41,7 @@ import ua.olex.files.ops.Resolution
 /** The dialog frame of the family: 28 dp corners on the card tone. Drawn inline where a real window cannot be captured (tests, the gallery). */
 @Composable
 fun FamilyDialog(onDismiss: () -> Unit, content: @Composable () -> Unit) {
-    val body: @Composable () -> Unit = { Surface(shape = RoundedCornerShape(28.dp), color = Surfaces.card, tonalElevation = 0.dp) { Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { content() } } }
+    val body: @Composable () -> Unit = { Surface(shape = RoundedCornerShape(28.dp), color = Surfaces.card, tonalElevation = 0.dp) { Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) { content() } } }
     if (LocalInline.current) body() else Dialog(onDismissRequest = onDismiss) { body() }
 }
 

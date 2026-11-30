@@ -7,6 +7,8 @@ import androidx.compose.ui.unit.dp
 import ua.olex.files.archive.ArchiveEntry
 import ua.olex.files.archive.ArchiveFormat
 import ua.olex.files.fs.LocalFileSystem
+import ua.olex.files.network.Place
+import ua.olex.files.network.Protocol
 import ua.olex.files.fs.shizuku.ShizukuState
 import ua.olex.files.ops.Conflict
 import ua.olex.files.ops.OpState
@@ -45,6 +47,7 @@ object Screens {
         listOf(Volume("Internal storage", "/storage/emulated/0", false), Volume("SD card", "/storage/1234-5678", true)),
         listOf("Downloads" to "/storage/emulated/0/Download", "Camera" to "/storage/emulated/0/DCIM/Camera", "Screenshots" to "/storage/emulated/0/Pictures/Screenshots"),
         entries.filter { !it.isDirectory }.take(5),
+        listOf(Place("n", "Home NAS", Protocol.Smb, "192.168.1.10", 445, "media", "olex"), Place("w", "Cloud", Protocol.WebDav, "dav.example.com", 443, "/remote.php/dav/files/olex", "olex"), Place("s", "Server", Protocol.Sftp, "example.org", 22, "/", "olex")),
     )
 
     @Composable
@@ -121,6 +124,11 @@ object Screens {
         "appdata-missing" to { folder(base.copy(raw = emptyList(), entries = emptyList(), error = FsError.PermissionDenied, path = "/storage/emulated/0/Android/data"), AppDataNotice.of(ShizukuState.Missing)) },
         "appdata-not-running" to { folder(base.copy(raw = emptyList(), entries = emptyList(), error = FsError.PermissionDenied, path = "/storage/emulated/0/Android/data"), AppDataNotice.of(ShizukuState.NotRunning)) },
         "appdata-permission" to { folder(base.copy(raw = emptyList(), entries = emptyList(), error = FsError.PermissionDenied, path = "/storage/emulated/0/Android/obb"), AppDataNotice.of(ShizukuState.NeedsPermission)) },
+        "dialog-place-new" to centred { PlaceDialog(null, null, { _, _ -> }, { _, _ -> }, null, {}) },
+        "dialog-place-edit" to centred { PlaceDialog(Place("n", "Home NAS", Protocol.Smb, "192.168.1.10", 445, "media", "olex"), "Connected. 14 items at the top.", { _, _ -> }, { _, _ -> }, {}, {}) },
+        "dialog-place-error" to centred { PlaceDialog(Place("w", "Cloud", Protocol.WebDav, "dav.example.com", 443, "/remote.php/dav/files/olex", "olex"), "Could not connect: the server refused the login", { _, _ -> }, { _, _ -> }, {}, {}) },
+        "network-denied" to { folder(base.copy(raw = emptyList(), entries = emptyList(), error = FsError.PermissionDenied, path = "/net/n/media")) },
+        "network-unreachable" to { folder(base.copy(raw = emptyList(), entries = emptyList(), error = FsError.Io, path = "/net/n/media")) },
         "options" to { OptionsPage(false, false, SortOrder(), true, {}, {}, {}, {}, {}) },
         "preview-text" to { PreviewScreen(f("notes.txt", 2100), cache("notes.txt", "Shopping\n- bread\n- milk\n\nКупити хліб і молоко.\n日本語のメモ\n"), {}, {}, {}) },
         "preview-none" to { PreviewScreen(f("clip.mp4", 220_000_000), File("/nonexistent/clip.mp4"), {}, {}, {}) },

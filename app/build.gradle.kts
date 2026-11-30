@@ -36,6 +36,7 @@ dependencies {
     implementation(project(":core:fs"))
     implementation(project(":core:ops"))
     implementation(project(":core:archive"))
+    implementation(project(":core:network"))
     implementation(libs.shizuku.provider)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)

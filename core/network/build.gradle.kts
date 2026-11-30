@@ -32,6 +32,7 @@ dependencies {
     implementation(libs.slf4j.api)
     runtimeOnly(libs.slf4j.nop)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
     testImplementation(testFixtures(project(":core:fs")))
     testImplementation(libs.sshd.core)
     testImplementation(libs.sshd.sftp)

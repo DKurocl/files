@@ -104,6 +104,7 @@ jobs:
         env:
           USER: "files;secret"
           SHARE: "share;/share;yes;no;no;files;none;files"
+          PERMISSIONS: "yes"
         ports:
           - 445:445
     steps:
@@ -132,7 +133,17 @@ jobs:
         run: ./gradlew --stacktrace :core:network:testDebugUnitTest --tests '*SmbFileSystemTest*'
       - name: Say how many SMB tests ran
         if: always()
-        run: python3 -c "import glob,xml.etree.ElementTree as E;r=[E.parse(f).getroot() for f in glob.glob('core/network/build/test-results/testDebugUnitTest/*SmbFileSystemTest*.xml')];print('FILES_SMB_TESTS tests=%s failures=%s skipped=%s'%tuple(sum(int(x.get(k)) for x in r) for k in ('tests','failures','skipped')))"
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as E
+          roots = [E.parse(f).getroot() for f in glob.glob('core/network/build/test-results/testDebugUnitTest/*SmbFileSystemTest*.xml')]
+          for r in roots:
+              for c in r.findall('testcase'):
+                  for f in c.findall('failure'):
+                      print('FAILED', c.get('name'), (f.text or '')[:600].replace('\n', ' | '))
+          print('FILES_SMB_TESTS tests=%s failures=%s skipped=%s' % tuple(sum(int(x.get(k)) for x in roots) for k in ('tests', 'failures', 'skipped')))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

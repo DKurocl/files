@@ -53,6 +53,7 @@ class FilesAppTest {
     private var access = true
 
     @Before fun setUp() {
+        connectPlace = { null }
         root = Files.createTempDirectory("files-ui").toFile()
         File(root, "Photos").mkdirs()
         File(root, "Photos/b10.txt").writeText("ten")
@@ -66,21 +67,27 @@ class FilesAppTest {
     @After fun tearDown() { root.deleteRecursively() }
 
     private var shizuku: ua.olex.files.fs.shizuku.FixedShizuku? = null
+    private var connectPlace: (String) -> ua.olex.files.fs.FileSystem? = { null }
+    private lateinit var placeStore: ua.olex.files.network.PlaceStore
 
     private fun show() {
         val context = RuntimeEnvironment.getApplication()
         val fs = LocalFileSystem(File("/"))
         val isAppData = { p: String -> p.startsWith(File(root, "Android/data").path) }
         val gateway = shizuku ?: ua.olex.files.fs.shizuku.FixedShizuku()
-        val browse = ua.olex.files.fs.RoutingFileSystem(fs, ua.olex.files.fs.shizuku.ShizukuFileSystem({ gateway.service }), isAppData)
+        val routed = ua.olex.files.fs.RoutingFileSystem(fs, ua.olex.files.fs.shizuku.ShizukuFileSystem({ gateway.service }), isAppData)
+        val placePrefs = context.getSharedPreferences("places-ui", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+        val key = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        if (!::placeStore.isInitialized) placeStore = ua.olex.files.network.PlaceStore(placePrefs, ua.olex.files.network.CredentialVault(placePrefs, { key }))
+        val browse = ua.olex.files.network.NetworkMountFileSystem(routed, { connectPlace(it) })
         val volume = Volume("Internal storage", root.path, false)
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
         val center = ua.olex.files.ops.OperationCenter(ua.olex.files.ops.OperationEngine(fs, scope))
         val broker = ConflictBroker()
         val ops = OpsController(center, broker, ua.olex.files.ops.Trash(fs, { listOf(root.path) }), scope, Dispatchers.Unconfined, {})
         val services = FilesServices(fs, FilesPrefs(context), Thumbnails(context, { fs.toFile(it.path) }), { listOf(volume) }, { emptyList() }, { emptyList<FileEntry>() }, launcher, { access }, center, broker, ops,
-            browseFs = browse, shizuku = gateway, isAppDataPath = isAppData)
-        val vm = BrowseViewModel(browse, services.prefs, { setOf(root.path) }, Dispatchers.Unconfined)
+            browseFs = browse, shizuku = gateway, isAppDataPath = isAppData, places = placeStore, mounts = browse)
+        val vm = BrowseViewModel(browse, services.prefs, { setOf(root.path) + placeStore.all().map { it.root } }, Dispatchers.Unconfined)
         rule.setContent { androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalInline provides true) { FamilyTheme { FilesApp(services, vm) } } }
     }
 
@@ -386,8 +393,54 @@ class FilesAppTest {
         rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("save.dat") > 0 }
     }
 
-    private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextCount(text: String) =
-        onAllNodes(androidx.compose.ui.test.hasText(text)).fetchSemanticsNodes().size
+    @Test fun addingAPlaceSavesItWithAnEncryptedPasswordAndShowsItOnHome() {
+        show()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTextCount("Add place") > 0 }
+        rule.onNodeWithText("Add place").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("SFTP").performClick(); rule.waitForIdle()
+        rule.onNode(hasText("Name") and hasSetTextAction()).performTextInput("Work server")
+        rule.onNode(hasText("Server") and hasSetTextAction()).performTextInput("work.example")
+        rule.onNode(hasText("Username") and hasSetTextAction()).performTextInput("olex")
+        rule.onNode(hasText("Password") and hasSetTextAction()).performTextInput("hunter2")
+        rule.onNode(hasText("Save") and hasClickAction()).performClick(); rule.waitForIdle()
+        rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("Work server") > 0 }
+        val saved = placeStore.all().single()
+        assertEquals("work.example", saved.host); assertEquals(22, saved.port); assertEquals(ua.olex.files.network.Protocol.Sftp, saved.protocol)
+        assertEquals("hunter2", placeStore.password(saved.id))
+    }
+
+    @Test fun aPlaceThatCannotBeReachedSaysSoWhenTested() {
+        show()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTextCount("Add place") > 0 }
+        rule.onNodeWithText("Add place").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("SFTP").performClick(); rule.waitForIdle()
+        rule.onNode(hasText("Server") and hasSetTextAction()).performTextInput("127.0.0.1")
+        rule.onNode(hasText("Port") and hasSetTextAction()).performTextInput("1")
+        rule.onNode(hasText("Test") and hasClickAction()).performClick()
+        rule.waitUntil(20_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("Could not connect", substring = true) > 0 }
+    }
+
+    @Test fun openingASavedPlaceBrowsesItsFolders() {
+        val remote = Files.createTempDirectory("remote-place").toFile()
+        File(remote, "Movies").mkdirs(); File(remote, "report.pdf").writeText("pdf")
+        placeStore = run {
+            val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("places-ui-pre", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+            val key = javax.crypto.KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+            ua.olex.files.network.PlaceStore(prefs, ua.olex.files.network.CredentialVault(prefs, { key })).also { it.save(ua.olex.files.network.Place("nas", "Home NAS", ua.olex.files.network.Protocol.Smb, "nas.local", 445, "media", "olex"), "pw") }
+        }
+        connectPlace = { id -> if (id == "nas") LocalFileSystem(remote, "fake-nas") else null }
+        show()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTextCount("Home NAS") > 0 }
+        rule.onNodeWithText("Home NAS").performClick(); rule.waitForIdle()
+        rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("Movies") > 0 }
+        rule.onNodeWithText("report.pdf").assertIsDisplayed()
+        back()
+        rule.onNodeWithText("Home NAS").assertIsDisplayed()
+        remote.deleteRecursively()
+    }
+
+    private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextCount(text: String, substring: Boolean = false) =
+        onAllNodes(androidx.compose.ui.test.hasText(text, substring = substring)).fetchSemanticsNodes().size
     private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithContentDescriptionCount(text: String) =
         onAllNodes(androidx.compose.ui.test.hasContentDescription(text)).fetchSemanticsNodes().size
 }

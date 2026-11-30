@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import ua.olex.files.fs.FsError
 import ua.olex.files.fs.shizuku.ShizukuState
 import ua.olex.files.model.Conflicts
+import ua.olex.files.network.Place
+import ua.olex.files.network.PlaceConnector
 import ua.olex.files.ops.OpState
 import ua.olex.files.ops.OperationCenter
 import ua.olex.files.ops.TrashItem
@@ -71,6 +73,8 @@ private sealed interface FolderDialog {
     data class Compress(val paths: List<String>) : FolderDialog
 }
 
+private class PlaceDialogState(val place: Place?)
+
 private sealed interface ArchiveDialog {
     data object Extract : ArchiveDialog
 }
@@ -97,6 +101,9 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
         var trashOpen by rememberSaveable { mutableStateOf(false) }
         var properties by rememberSaveable { mutableStateOf<String?>(null) }
         var batch by rememberSaveable { mutableStateOf(false) }
+        var placeDialog by remember { mutableStateOf<PlaceDialogState?>(null) }
+        var placeTest by remember { mutableStateOf<String?>(null) }
+        var placeTick by remember { mutableIntStateOf(0) }
         var archive by rememberSaveable { mutableStateOf<String?>(null) }
         var archiveDialog by remember { mutableStateOf<ArchiveDialog?>(null) }
         var archiveNotice by remember { mutableStateOf<String?>(null) }
@@ -108,10 +115,10 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
         val operations by services.center.operations.collectAsState()
         val conflict by services.broker.pending.collectAsState()
         val volumes by produceState(emptyList<Volume>()) { value = withContext(Dispatchers.IO) { services.volumes() } }
-        val home by produceState(HomeData.Empty, volumes) {
+        val home by produceState(HomeData.Empty, volumes, placeTick) {
             value = withContext(Dispatchers.IO) {
                 val primary = volumes.firstOrNull { !it.removable }?.path
-                HomeData(volumes, if (primary != null) services.shortcuts(primary) else emptyList(), services.recent())
+                HomeData(volumes, if (primary != null) services.shortcuts(primary) else emptyList(), services.recent(), services.places?.all().orEmpty())
             }
         }
         val trashItems by produceState(emptyList<TrashItem>(), trashTick, trashOpen) { if (trashOpen) value = withContext(Dispatchers.IO) { services.ops.trash.items() } }
@@ -119,6 +126,8 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
         LifecycleResumeEffect(Unit) { services.shizuku.refresh(); onPauseOrDispose { } }
         LaunchedEffect(shizukuState) { if (shizukuState == ShizukuState.Ready && state.error == FsError.PermissionDenied) vm.refresh() }
         val appDataNotice = if (state.error == FsError.PermissionDenied && state.path?.let(services.isAppDataPath) == true) AppDataNotice.of(shizukuState) else null
+        // No network is held while Files is out of sight with nothing running.
+        androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_STOP) { if (services.center.active.isEmpty()) services.mounts?.releaseAll() }
         val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
         fun beforeOperation() {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -202,7 +211,8 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                         onDeleteForever = { item -> scope.launch(Dispatchers.IO) { trashNotice = runCatching { services.ops.trash.deleteForever(item); "Deleted ${item.name} for good." }.getOrElse { "Could not delete ${item.name}." }; trashTick++ } },
                         onEmpty = { scope.launch(Dispatchers.IO) { trashNotice = runCatching { "Removed ${services.ops.trash.empty()} items." }.getOrElse { "Could not empty the trash." }; trashTick++ } },
                         onDismissNotice = { trashNotice = null }, onBack = { trashOpen = false; trashNotice = null })
-                    r == "home" -> HomeScreen(home, state.bookmarks, services.thumbnails, vm::open, { preview = it.path }, vm::toggleBookmark, { trashOpen = true })
+                    r == "home" -> HomeScreen(home, state.bookmarks, services.thumbnails, vm::open, { preview = it.path }, vm::toggleBookmark, { trashOpen = true },
+                        onPlace = { p -> vm.open(p.root) }, onPlaceMenu = { p -> placeTest = null; placeDialog = PlaceDialogState(p) }, onAddPlace = { placeTest = null; placeDialog = PlaceDialogState(null) })
                     else -> {
                         val path = state.path ?: return@AnimatedContent
                         FolderScreen(state, labels, services.thumbnails, listStates.getOrPut(path) { LazyListState() }, gridStates.getOrPut(path) { LazyGridState() }, if (operations.isEmpty()) null else ({ OperationsCard(operations) { op -> services.center.dismiss(op) } }),
@@ -258,6 +268,22 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                         }
                     }, { archiveDialog = null })
                 }
+            }
+            placeDialog?.let { d ->
+                PlaceDialog(d.place, placeTest,
+                    onTest = { place, typed ->
+                        placeTest = "Connecting..."
+                        scope.launch(Dispatchers.IO) {
+                            placeTest = runCatching {
+                                val pw = typed ?: services.places?.password(place.id).orEmpty()
+                                val fs = PlaceConnector.connect(place, pw, File(services.tempDir, "webdav"))
+                                try { "Connected. ${fs.list("/").size} items at the top." } finally { (fs as? AutoCloseable)?.close() }
+                            }.getOrElse { e -> "Could not connect: ${e.message ?: e.javaClass.simpleName}" }
+                        }
+                    },
+                    onSave = { place, typed -> services.places?.save(place, typed); services.mounts?.release(place.id); placeDialog = null; placeTick++ },
+                    onDelete = d.place?.let { old -> { services.places?.remove(old.id); services.mounts?.release(old.id); placeDialog = null; placeTick++ } },
+                    onDismiss = { placeDialog = null })
             }
             conflict?.let { c -> ConflictDialog(c.conflict) { c.answer(it) } }
         }

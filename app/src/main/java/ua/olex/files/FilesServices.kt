@@ -29,6 +29,9 @@ class FilesServices(
     val shizuku: ua.olex.files.fs.shizuku.ShizukuGateway = ua.olex.files.fs.shizuku.FixedShizuku(),
     /** Which folders need Shizuku (Android/data and Android/obb); tests point it at a temporary folder. */
     val isAppDataPath: (String) -> Boolean = ua.olex.files.fs.RoutingFileSystem.Companion::isAppDataPath,
+    /** The saved network places (passwords encrypted) and the mounts that open them; connections close when Files is left alone. */
+    val places: ua.olex.files.network.PlaceStore? = null,
+    val mounts: ua.olex.files.network.NetworkMountFileSystem? = null,
 ) {
     val archives: ArchiveOps by lazy { ArchiveOps(ops, center, broker, browseFs, tempDir) }
     fun fileOf(entry: FileEntry): File = fs.toFile(entry.path)
@@ -44,14 +47,19 @@ fun createFilesServices(context: Context): FilesServices {
     val fs = LocalFileSystem(File("/"))
     val shizuku = ua.olex.files.fs.shizuku.ShizukuHost(context)
     val routed = ua.olex.files.fs.RoutingFileSystem(fs, ua.olex.files.fs.shizuku.ShizukuFileSystem({ shizuku.service }))
+    val placePrefs = context.getSharedPreferences("places", Context.MODE_PRIVATE)
+    val places = ua.olex.files.network.PlaceStore(placePrefs, ua.olex.files.network.CredentialVault(placePrefs, ::keystoreKey))
+    val mounts = ua.olex.files.network.NetworkMountFileSystem(routed, { id ->
+        places.get(id)?.let { p -> ua.olex.files.network.PlaceConnector.connect(p, places.password(id).orEmpty(), File(context.cacheDir, "webdav")) { places.rememberHostKey(id, it) } }
+    })
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
-    val center = ua.olex.files.ops.OperationCenter(ua.olex.files.ops.OperationEngine(routed, scope))
+    val center = ua.olex.files.ops.OperationCenter(ua.olex.files.ops.OperationEngine(mounts, scope))
     val broker = ConflictBroker()
-    val trash = ua.olex.files.ops.Trash(routed, { volumes(context).map { it.path } })
+    val trash = ua.olex.files.ops.Trash(mounts, { volumes(context).map { it.path } })
     return FilesServices(
         fs = fs, prefs = FilesPrefs(context), thumbnails = Thumbnails(context, { fs.toFile(it.path) }),
         volumes = { volumes(context) }, shortcuts = ::shortcuts, recent = { recentFiles(context) },
         launcher = SystemLauncher(context), hasAccess = { Environment.isExternalStorageManager() },
-        center = center, broker = broker, ops = OpsController(context, center, broker, trash, scope), tempDir = File(context.cacheDir, "archives"), browseFs = routed, shizuku = shizuku,
+        center = center, broker = broker, ops = OpsController(context, center, broker, trash, scope), tempDir = File(context.cacheDir, "archives"), browseFs = mounts, shizuku = shizuku, places = places, mounts = mounts,
     )
 }

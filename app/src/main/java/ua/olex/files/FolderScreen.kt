@@ -127,10 +127,11 @@ fun FolderScreen(
             state.loading && state.entries.isEmpty() -> Unit
             state.error != null && appData != null -> FamilyRow(RowPlace.Alone, appData.title, appData.summary, leading = { ua.olex.family.EntryIcon(Glyph.LOCK) }, onClick = if (appData.action != null) onAppData else null)
             state.error != null -> {
+                val network = path.startsWith("/net/")
                 val (heading, line) = when (state.error) {
-                    FsError.PermissionDenied -> "Cannot open this folder" to "Android keeps this folder private, so Files has no access to it."
+                    FsError.PermissionDenied -> if (network) "Login refused" to "The server did not accept the username and password. Check them in the place's settings (long press it on the home page)." else "Cannot open this folder" to "Android keeps this folder private, so Files has no access to it."
                     FsError.NotFound -> "This folder is gone" to "It was moved or deleted."
-                    else -> "Cannot open this folder" to "Something went wrong while reading it."
+                    else -> if (network) "Cannot reach the server" to "Check that the phone is on the right network and the address and port are right." else "Cannot open this folder" to "Something went wrong while reading it."
                 }
                 EmptyState(Glyph.LOCK, heading, line, action = "Try again", onAction = onRetry)
             }
