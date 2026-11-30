@@ -26,7 +26,7 @@ jobs:
       - name: Test, lint and assemble with R8
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/
-        run: ./gradlew --stacktrace :core:model:test :core:fs:testDebugUnitTest :core:ops:testDebugUnitTest :core:archive:testDebugUnitTest :core:network:testDebugUnitTest :app:testDebugUnitTest :family:testDebugUnitTest :app:lintRelease :core:fs:lintRelease :core:ops:lintRelease :core:archive:lintRelease :core:network:lintRelease :app:assembleRelease
+        run: ./gradlew --stacktrace :core:model:test :core:fs:testDebugUnitTest :core:ops:testDebugUnitTest :core:archive:testDebugUnitTest :core:network:testDebugUnitTest :core:apps:test :core:ops:testDebugUnitTest :app:testDebugUnitTest :family:testDebugUnitTest :app:lintRelease :core:fs:lintRelease :core:ops:lintRelease :core:archive:lintRelease :core:network:lintRelease :app:assembleRelease
       - name: Build the design gallery contact sheet
         run: |
           python3 -m venv "$RUNNER_TEMP/files-gallery"

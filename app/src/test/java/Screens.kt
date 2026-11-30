@@ -10,6 +10,7 @@ import ua.olex.files.fs.LocalFileSystem
 import ua.olex.files.network.Place
 import ua.olex.files.network.Protocol
 import ua.olex.files.fs.shizuku.ShizukuState
+import ua.olex.files.model.Category
 import ua.olex.files.ops.Conflict
 import ua.olex.files.ops.OpState
 import ua.olex.files.ops.Problem
@@ -84,6 +85,16 @@ object Screens {
         ArchiveScreen("Holiday photos.zip", state, null, null, null, {}, {}, {}, {}, {}, {})
     }
 
+    private val apps = listOf(
+        AppItem("com.example.game", "Mountain Game", false, true, 412_000_000, now - 3 * DAY, "2.4.1", emptyList(), null),
+        AppItem("com.example.old", "Old Reader", false, false, 12_000_000, 0, "1.0", emptyList(), null),
+        AppItem("com.android.systemui", "System UI", true, true, 88_000_000, now - DAY, "17", emptyList(), "The status bar, notifications and quick settings"),
+    )
+
+    private val report = ua.olex.files.ops.StorageReport(
+        mapOf(Category.Images to 41_000_000_000, Category.Video to 62_000_000_000, Category.Audio to 9_000_000_000, Category.Documents to 3_000_000_000, Category.Apks to 1_200_000_000, Category.Archives to 6_000_000_000, Category.Other to 14_000_000_000),
+        136_200_000_000, emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
+
     private fun cache(name: String, text: String): File = File(Files.createTempDirectory("files-gallery").toFile(), name).also { it.writeText(text) }
 
     val all: List<Pair<String, @Composable () -> Unit>> = listOf(
@@ -129,6 +140,21 @@ object Screens {
         "dialog-place-error" to centred { PlaceDialog(Place("w", "Cloud", Protocol.WebDav, "dav.example.com", 443, "/remote.php/dav/files/olex", "olex"), "Could not connect: the server refused the login", { _, _ -> }, { _, _ -> }, {}, {}) },
         "network-denied" to { folder(base.copy(raw = emptyList(), entries = emptyList(), error = FsError.PermissionDenied, path = "/net/n/media")) },
         "network-unreachable" to { folder(base.copy(raw = emptyList(), entries = emptyList(), error = FsError.Io, path = "/net/n/media")) },
+        "search-empty" to { SearchScreen(SearchState(), null, {}, {}, {}, {}, {}, {}, {}) },
+        "search-results" to { SearchScreen(SearchState(query = "holiday", results = entries.filter { it.name.contains("o") }.take(6), searching = true), null, {}, {}, {}, {}, {}, {}, {}) },
+        "search-none" to { SearchScreen(SearchState(query = "zzzz"), null, {}, {}, {}, {}, {}, {}, {}) },
+        "storage-scanning" to { StorageScreen(StorageState.Scanning(12500), homeData.volumes.map { Volume(it.label, it.path, it.removable, 256_000_000_000, 80_000_000_000) }, {}, {}, {}) },
+        "storage-ready" to { StorageScreen(StorageState.Ready(report, emptyList()), homeData.volumes.map { Volume(it.label, it.path, it.removable, 256_000_000_000, 80_000_000_000) }, {}, {}, {}) },
+        "storage-largest" to { StorageListPage(StorageList.LargestFiles, StorageRows(entries.filter { !it.isDirectory }), emptyMap(), null, setOf(entries[5].path), null, {}, {}, {}, {}, {}, {}) },
+        "storage-duplicates" to { StorageListPage(StorageList.Duplicates, StorageRows(entries.filter { !it.isDirectory }.take(4), groups = listOf(entries.filter { !it.isDirectory }.take(2), entries.filter { !it.isDirectory }.drop(2).take(2))), emptyMap(), null, setOf(entries[4].path), null, {}, {}, {}, {}, {}, {}) },
+        "storage-loading" to { StorageListPage(StorageList.Duplicates, StorageRows(emptyList(), loading = true), emptyMap(), null, emptySet(), null, {}, {}, {}, {}, {}, {}) },
+        "storage-empty-list" to { StorageListPage(StorageList.EmptyFolders, StorageRows(emptyList()), emptyMap(), null, emptySet(), null, {}, {}, {}, {}, {}, {}) },
+        "apps-list" to { AppsScreen(AppsState.Ready(apps, false, emptyList()), ShizukuState.NotRunning, {}, {}, {}, {}, {}) },
+        "apps-loading" to { AppsScreen(AppsState.Loading, ShizukuState.Ready, {}, {}, {}, {}, {}) },
+        "app-detail" to { AppDetailPage(apps[0], ShizukuState.Ready, "Cache cleared.", true, {}, {}, {}) },
+        "app-detail-protected" to { AppDetailPage(apps[2], ShizukuState.Ready, null, true, {}, {}, {}) },
+        "app-detail-no-shizuku" to { AppDetailPage(apps[1], ShizukuState.Missing, null, false, {}, {}, {}) },
+        "permissions" to { PermissionsPage(listOf(ua.olex.files.apps.PermissionGroup("android.permission.CAMERA", listOf("com.example.camera", "com.example.chat")), ua.olex.files.apps.PermissionGroup("android.permission.RECORD_AUDIO", listOf("com.example.chat"))), emptyMap(), {}, {}) },
         "options" to { OptionsPage(false, false, SortOrder(), true, {}, {}, {}, {}, {}) },
         "preview-text" to { PreviewScreen(f("notes.txt", 2100), cache("notes.txt", "Shopping\n- bread\n- milk\n\nКупити хліб і молоко.\n日本語のメモ\n"), {}, {}, {}) },
         "preview-none" to { PreviewScreen(f("clip.mp4", 220_000_000), File("/nonexistent/clip.mp4"), {}, {}, {}) },

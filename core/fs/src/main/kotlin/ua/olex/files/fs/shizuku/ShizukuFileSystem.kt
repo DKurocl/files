@@ -58,3 +58,19 @@ class ShizukuFileSystem(private val service: () -> IFileService?, override val i
     override fun rename(from: String, to: String) = call(from) { it.rename(Paths.normalize(from), Paths.normalize(to)) }
     override fun delete(path: String, recursive: Boolean) = call(path) { it.delete(Paths.normalize(path), recursive) }
 }
+
+/** The result of a command run through the service: its exit code and its output. */
+data class ShellOutput(val exitCode: Int, val output: String)
+
+/** Runs commands as the shell user through the Shizuku service, or says plainly that it cannot. */
+class ShizukuShell(private val service: () -> IFileService?) {
+    fun run(argv: List<String>): ShellOutput {
+        val s = service() ?: return ShellOutput(-1, "Shizuku is not available")
+        return try {
+            val text = s.run(argv.toTypedArray())
+            ShellOutput(text.substringBefore('\n').toIntOrNull() ?: -1, text.substringAfter('\n', ""))
+        } catch (e: RemoteException) { ShellOutput(-1, "Shizuku stopped answering: ${e.message}") }
+        catch (e: IllegalStateException) { ShellOutput(-1, e.message ?: "Shizuku failed") }
+        catch (e: IllegalArgumentException) { ShellOutput(-1, e.message ?: "Bad command") }
+    }
+}

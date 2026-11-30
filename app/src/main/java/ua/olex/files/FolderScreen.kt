@@ -88,7 +88,7 @@ fun FolderScreen(
     onOpen: (FileEntry) -> Unit, onToggle: (String) -> Unit, onBack: () -> Unit, onNavigate: (String) -> Unit,
     onGrid: () -> Unit, onOptions: () -> Unit, onSelectAll: () -> Unit, onInvert: () -> Unit, onAction: (FolderAction) -> Unit, onRetry: () -> Unit,
     /** Set when this folder is Android/data or Android/obb and Shizuku is not ready: one row says what to do. */
-    appData: AppDataNotice? = null, onAppData: () -> Unit = {},
+    appData: AppDataNotice? = null, onAppData: () -> Unit = {}, bottomBar: @Composable () -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -107,7 +107,7 @@ fun FolderScreen(
             } else HeaderAction(if (state.grid) Glyph.VIEW_LIST else Glyph.GRID_VIEW, if (state.grid) "Show as list" else "Show as grid", onGrid)
         }, overflow = if (selecting) null else onOptions, fab = fab,
         bottomBar = {
-            if (selecting) SelectionBar(state.entries.filter { it.path in state.selection }.none { it.isDirectory }, { onAction(FolderAction.Copy) }, { onAction(FolderAction.Move) }, { onAction(FolderAction.Trash) }, { onAction(FolderAction.Share) }, { onAction(FolderAction.More) })
+            if (!selecting) bottomBar() else SelectionBar(state.entries.filter { it.path in state.selection }.none { it.isDirectory }, { onAction(FolderAction.Copy) }, { onAction(FolderAction.Move) }, { onAction(FolderAction.Trash) }, { onAction(FolderAction.Share) }, { onAction(FolderAction.More) })
         },
         floatingActionButton = {
             when {

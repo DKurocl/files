@@ -35,3 +35,33 @@ class ShizukuFileSystemTest : FileSystemContract() {
         )
     }
 }
+
+/** Commands go through the same fake binder: arguments arrive as given and the exit code and output come back. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ShizukuShellTest {
+    private fun shell(): ua.olex.files.fs.shizuku.ShizukuShell {
+        val service = IFileService.Stub.asInterface(Opaque(FileUserService(LocalFileSystem(Files.createTempDirectory("shell").toFile()))))
+        return ua.olex.files.fs.shizuku.ShizukuShell({ service })
+    }
+
+    @org.junit.Test fun argumentsArriveWhole() {
+        val r = shell().run(listOf("echo", "a b", "c;d", "\$HOME"))
+        org.junit.Assert.assertEquals(0, r.exitCode); org.junit.Assert.assertEquals("a b c;d \$HOME", r.output.trim())
+    }
+
+    @org.junit.Test fun exitCodeAndErrorOutputComeBack() {
+        val r = shell().run(listOf("sh", "-c", "echo oops >&2; exit 3"))
+        org.junit.Assert.assertEquals(3, r.exitCode); org.junit.Assert.assertEquals("oops", r.output.trim())
+    }
+
+    @org.junit.Test fun aMissingProgramIsAFailureNotACrash() {
+        val r = shell().run(listOf("definitely-not-a-program-xyz"))
+        org.junit.Assert.assertTrue(r.exitCode != 0 || r.output.isNotEmpty())
+    }
+
+    @org.junit.Test fun withoutAHelperTheAnswerIsNotAvailable() {
+        val r = ua.olex.files.fs.shizuku.ShizukuShell({ null }).run(listOf("echo", "x"))
+        org.junit.Assert.assertEquals(-1, r.exitCode)
+    }
+}

@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
+import ua.olex.family.FamilyNavBar
+import ua.olex.family.NavItem
 import ua.olex.files.fs.FsError
 import ua.olex.files.fs.shizuku.ShizukuState
 import ua.olex.files.model.Conflicts
@@ -101,6 +103,22 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
         var trashOpen by rememberSaveable { mutableStateOf(false) }
         var properties by rememberSaveable { mutableStateOf<String?>(null) }
         var batch by rememberSaveable { mutableStateOf(false) }
+        var tab by rememberSaveable { mutableIntStateOf(0) }
+        val search = remember { SearchController(services.browseFs, { services.volumes().map { it.path } }, scope, MediaIndex(context)::find) }
+        val searchState by search.state.collectAsState()
+        val storage = remember { StorageController(services.browseFs, { services.volumes().map { it.path } }, scope, { apkInstalled(context.packageManager, it) }) }
+        val storageState by storage.state.collectAsState()
+        val duplicates by storage.duplicates.collectAsState()
+        var storageList by rememberSaveable { mutableStateOf<StorageList?>(null) }
+        var storageSelection by remember { mutableStateOf(emptySet<String>()) }
+        var storageNotice by remember { mutableStateOf<String?>(null) }
+        val appsSource = remember { AppsSource(context) }
+        val apps = remember { AppsController(appsSource, scope) }
+        val appsState by apps.state.collectAsState()
+        var appDetail by rememberSaveable { mutableStateOf<String?>(null) }
+        var appsPermissions by rememberSaveable { mutableStateOf(false) }
+        var appNotice by remember { mutableStateOf<String?>(null) }
+        var appConfirm by remember { mutableStateOf<Pair<AppAction, AppItem>?>(null) }
         var placeDialog by remember { mutableStateOf<PlaceDialogState?>(null) }
         var placeTest by remember { mutableStateOf<String?>(null) }
         var placeTick by remember { mutableIntStateOf(0) }
@@ -135,11 +153,17 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
         LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { services.ops.trash.purge() }; runCatching { services.tempDir.deleteRecursively() } } }
         val finished by produceState(0, services.center) { finishedCount(services.center).collect { value = it } }
         LaunchedEffect(finished) { if (finished > 0) vm.refresh() }
+        val navItems = remember { listOf(NavItem("Browse", "folder"), NavItem("Search", "search"), NavItem("Storage", "storage"), NavItem("Apps", "apps")) }
+        val nav: @Composable () -> Unit = { FamilyNavBar(navItems, tab, { if (it != 2) storage.cancel(); if (it != 1) search.cancel(); tab = it }) }
+        LaunchedEffect(tab) { if (tab == 2) storage.start() else storage.cancel(); if (tab == 3) apps.start() }
+        androidx.activity.compose.BackHandler(enabled = tab != 0) { tab = 0 }
         val labels = remember(volumes) { volumes.associate { it.path to it.label } }
         val listStates = remember { mutableMapOf<String, LazyListState>() }
         val gridStates = remember { mutableMapOf<String, LazyGridState>() }
         val route = when {
             preview != null -> "preview:$preview"; properties != null -> "properties:$properties"; batch -> "batch"; options -> "options"; trashOpen -> "trash"; archive != null -> "archive"
+            tab == 1 -> "search"; tab == 2 -> if (storageList != null) "storage-list" else "storage"
+            tab == 3 -> if (appsPermissions) "permissions" else if (appDetail != null) "app" else "apps"
             state.path == null -> "home"; else -> "folder"
         }
         val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
@@ -205,6 +229,68 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                             onAction = { a -> when (a) { ArchiveAction.Extract -> archiveDialog = ArchiveDialog.Extract; ArchiveAction.SelectAll -> browser?.selectAll(); ArchiveAction.Retry -> browser?.open() } },
                             onDismissNotice = { archiveNotice = null })
                     }
+                    r == "search" -> SearchScreen(searchState, services.thumbnails, nav, search::setQuery, search::setType, search::setSize, search::setDate,
+                        onOpen = { e -> if (e.isDirectory) { tab = 0; vm.open(e.path) } else if (looksLikeArchive(e.name)) { tab = 0; archive = e.path } else preview = e.path },
+                        onReveal = { e -> tab = 0; vm.open(Paths.parent(e.path) ?: "/") })
+                    r == "storage" -> StorageScreen(storageState, volumes, nav, storage::refresh, { l -> storageSelection = emptySet(); storageNotice = null; storageList = l; if (l == StorageList.Duplicates) storage.loadDuplicates() })
+                    r == "storage-list" -> {
+                        val list = storageList ?: return@AnimatedContent
+                        val ready = storageState as? StorageState.Ready
+                        val rows = when (list) {
+                            StorageList.LargestFolders -> StorageRows(ready?.report?.largestFolders.orEmpty().map { it.first }, sizes = ready?.report?.largestFolders.orEmpty().associate { it.first.path to it.second })
+                            StorageList.LargestFiles -> StorageRows(ready?.report?.largestFiles.orEmpty())
+                            StorageList.Duplicates -> duplicates ?: StorageRows(emptyList(), loading = true)
+                            StorageList.OldDownloads -> StorageRows(ready?.report?.oldDownloads.orEmpty())
+                            StorageList.EmptyFolders -> StorageRows(ready?.report?.emptyFolders.orEmpty())
+                            StorageList.InstalledApks -> StorageRows(ready?.installedApks.orEmpty())
+                        }
+                        StorageListPage(list, rows, emptyMap(), services.thumbnails, storageSelection, storageNotice,
+                            onBack = { storageList = null; storageSelection = emptySet() },
+                            onToggle = { p -> storageSelection = if (p in storageSelection) storageSelection - p else storageSelection + p },
+                            onSelectAll = { storageSelection = rows.entries.map { it.path }.toSet() },
+                            onKeepOne = { storageSelection = rows.groups.flatMap { g -> g.drop(1) }.map { it.path }.toSet() },
+                            onTrash = {
+                                val chosen = storageSelection.toList(); storageSelection = emptySet()
+                                services.ops.moveToTrash(chosen) { ok, bad ->
+                                    storage.forget(ok.map { it.originalPath }.toSet())
+                                    storageNotice = if (bad.isEmpty()) "Moved ${ok.size} item${if (ok.size == 1) "" else "s"} to the trash." else "Moved ${ok.size}, could not move ${bad.size}."
+                                }
+                            }, onDismissNotice = { storageNotice = null })
+                    }
+                    r == "apps" -> AppsScreen(appsState, shizukuState, nav, onOpen = { appNotice = null; appDetail = it.pkg }, onPermissions = { appsPermissions = true },
+                        onGrantUsage = { context.startActivity(appsSource.usageSettingsIntent()) },
+                        onShizukuTap = { when (AppDataNotice.of(shizukuState).action) { ShizukuAction.Install -> services.launcher.openUrl(SHIZUKU_URL); ShizukuAction.OpenApp -> services.launcher.openShizuku(); ShizukuAction.Allow -> services.shizuku.requestPermission(); null -> Unit } })
+                    r == "permissions" -> {
+                        val ready = appsState as? AppsState.Ready
+                        PermissionsPage(ready?.permissions.orEmpty(), ready?.apps.orEmpty().associate { it.pkg to it.label }, { appsPermissions = false }, { pkg -> appsPermissions = false; appNotice = null; appDetail = pkg })
+                    }
+                    r == "app" -> {
+                        val app = (appsState as? AppsState.Ready)?.apps?.firstOrNull { it.pkg == appDetail }
+                        if (app == null) { LaunchedEffect(Unit) { appDetail = null }; return@AnimatedContent }
+                        AppDetailPage(app, shizukuState, appNotice, appsSource.launchIntent(app.pkg) != null, { appDetail = null }, { appNotice = null }) { action ->
+                            fun shell(cmd: ua.olex.files.apps.ShellCommand, done: String) {
+                                scope.launch(Dispatchers.IO) {
+                                    val r = ua.olex.files.fs.shizuku.ShizukuShell({ services.shizuku.service }).run(cmd.argv)
+                                    appNotice = ua.olex.files.apps.ShellResult(r.exitCode, r.output).summary(done)
+                                    if (r.exitCode == 0) apps.reload()
+                                }
+                            }
+                            when (action) {
+                                AppAction.Open -> appsSource.launchIntent(app.pkg)?.let(context::startActivity)
+                                AppAction.Info -> context.startActivity(appsSource.detailsIntent(app.pkg))
+                                AppAction.Backup -> scope.launch(Dispatchers.IO) {
+                                    val folder = ua.olex.files.apps.AppCommands.backupFolder(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).path, app.pkg, app.versionName)
+                                    runCatching { services.browseFs.mkdirs(folder); beforeOperation(); services.ops.copy(app.apkPaths, folder) }.onFailure { appNotice = "Could not back up: ${it.message}" }.onSuccess { appNotice = "Copying the APK to $folder" }
+                                }
+                                AppAction.ForceStop -> shell(ua.olex.files.apps.AppCommands.forceStop(app.pkg), "Stopped ${app.label}.")
+                                AppAction.Enable -> shell(ua.olex.files.apps.AppCommands.enable(app.pkg), "Enabled ${app.label}.")
+                                AppAction.RestrictBackground -> shell(ua.olex.files.apps.AppCommands.restrictBackground(app.pkg, true), "Background activity restricted.")
+                                AppAction.AllowBackground -> shell(ua.olex.files.apps.AppCommands.restrictBackground(app.pkg, false), "Background activity allowed.")
+                                AppAction.ClearCache -> shell(ua.olex.files.apps.AppCommands.clearCache(app.pkg), "Cache cleared.")
+                                AppAction.Disable, AppAction.Uninstall -> appConfirm = action to app
+                            }
+                        }
+                    }
                     r == "options" -> OptionsPage(state.grid, state.showHidden, state.sort, state.path in state.bookmarks, vm::setGrid, vm::setShowHidden, vm::setSort, { state.path?.let(vm::toggleBookmark) }, { options = false })
                     r == "trash" -> TrashScreen(trashItems, trashNotice, services.thumbnails,
                         onRestore = { item -> scope.launch(Dispatchers.IO) { trashNotice = runCatching { "Restored to ${services.ops.trash.restore(item)}." }.getOrElse { "Could not restore ${item.name}." }; trashTick++ } },
@@ -212,13 +298,13 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                         onEmpty = { scope.launch(Dispatchers.IO) { trashNotice = runCatching { "Removed ${services.ops.trash.empty()} items." }.getOrElse { "Could not empty the trash." }; trashTick++ } },
                         onDismissNotice = { trashNotice = null }, onBack = { trashOpen = false; trashNotice = null })
                     r == "home" -> HomeScreen(home, state.bookmarks, services.thumbnails, vm::open, { preview = it.path }, vm::toggleBookmark, { trashOpen = true },
-                        onPlace = { p -> vm.open(p.root) }, onPlaceMenu = { p -> placeTest = null; placeDialog = PlaceDialogState(p) }, onAddPlace = { placeTest = null; placeDialog = PlaceDialogState(null) })
+                        bottomBar = nav, onPlace = { p -> vm.open(p.root) }, onPlaceMenu = { p -> placeTest = null; placeDialog = PlaceDialogState(p) }, onAddPlace = { placeTest = null; placeDialog = PlaceDialogState(null) })
                     else -> {
                         val path = state.path ?: return@AnimatedContent
                         FolderScreen(state, labels, services.thumbnails, listStates.getOrPut(path) { LazyListState() }, gridStates.getOrPut(path) { LazyGridState() }, if (operations.isEmpty()) null else ({ OperationsCard(operations) { op -> services.center.dismiss(op) } }),
                             onOpen = { e -> if (e.isDirectory) vm.open(e.path) else if (looksLikeArchive(e.name)) archive = e.path else preview = e.path }, onToggle = vm::toggle, onBack = { vm.up() }, onNavigate = vm::open,
                             onGrid = { vm.setGrid(!state.grid) }, onOptions = { options = true }, onSelectAll = vm::selectAll, onInvert = vm::invertSelection,
-                            onAction = ::act, onRetry = vm::refresh, appData = appDataNotice, onAppData = {
+                            onAction = ::act, onRetry = vm::refresh, bottomBar = nav, appData = appDataNotice, onAppData = {
                                 when (appDataNotice?.action) {
                                     ShizukuAction.Install -> services.launcher.openUrl(SHIZUKU_URL)
                                     ShizukuAction.OpenApp -> services.launcher.openShizuku()
@@ -284,6 +370,21 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                     onSave = { place, typed -> services.places?.save(place, typed); services.mounts?.release(place.id); placeDialog = null; placeTick++ },
                     onDelete = d.place?.let { old -> { services.places?.remove(old.id); services.mounts?.release(old.id); placeDialog = null; placeTick++ } },
                     onDismiss = { placeDialog = null })
+            }
+            appConfirm?.let { (action, app) ->
+                val uninstall = action == AppAction.Uninstall
+                ConfirmDialog(if (uninstall) (if (app.system) "Uninstall for this user?" else "Uninstall ${app.label}?") else "Disable ${app.label}?",
+                    if (uninstall) (if (app.system) "${app.label} is part of the system. It is removed for you only and its data is deleted; the system keeps a copy that can be restored." else "${app.label} and its data will be removed.")
+                    else "${app.label} will be hidden and stopped. Enable it again from this page.",
+                    if (uninstall) "Uninstall" else "Disable", {
+                        appConfirm = null
+                        val cmd = if (uninstall) ua.olex.files.apps.AppCommands.uninstall(app.pkg, app.system) else ua.olex.files.apps.AppCommands.disable(app.pkg)
+                        scope.launch(Dispatchers.IO) {
+                            val r = ua.olex.files.fs.shizuku.ShizukuShell({ services.shizuku.service }).run(cmd.argv)
+                            appNotice = ua.olex.files.apps.ShellResult(r.exitCode, r.output).summary(if (uninstall) "Uninstalled ${app.label}." else "Disabled ${app.label}.")
+                            if (r.exitCode == 0) { apps.reload(); if (uninstall) appDetail = null }
+                        }
+                    }, { appConfirm = null }, danger = true)
             }
             conflict?.let { c -> ConflictDialog(c.conflict) { c.answer(it) } }
         }

@@ -27,4 +27,7 @@ interface IFileService {
     void mkdirs(String path) = 6;
     void rename(String from, String to) = 7;
     void delete(String path, boolean recursive) = 8;
+
+    /** Runs a command as the shell user and returns its exit code, a new line, then what it printed (merged output, at most 64 KB). */
+    String run(in String[] argv) = 9;
 }

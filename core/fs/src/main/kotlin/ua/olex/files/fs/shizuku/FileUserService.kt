@@ -68,5 +68,16 @@ class FileUserService @JvmOverloads constructor(private val fs: FileSystem = Loc
     override fun rename(from: String, to: String) = mapped { fs.rename(from, to) }
     override fun delete(path: String, recursive: Boolean) = mapped { fs.delete(path, recursive) }
 
-    private companion object { const val PIPE_BUFFER = 32 * 1024 }
+    override fun run(argv: Array<String>): String {
+        if (argv.isEmpty()) throw IllegalArgumentException("No command")
+        val process = try { ProcessBuilder(*argv).redirectErrorStream(true).start() } catch (e: IOException) { return "127\n${e.message}" }
+        val out = java.io.ByteArrayOutputStream()
+        val reader = Thread { process.inputStream.use { input -> val b = ByteArray(8192); while (true) { val n = input.read(b); if (n < 0) break; if (out.size() < MAX_OUTPUT) out.write(b, 0, minOf(n, MAX_OUTPUT - out.size())) } } }
+        reader.start()
+        if (!process.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)) { process.destroyForcibly(); reader.join(1000); return "124\nTimed out after 30 seconds" }
+        reader.join(2000)
+        return "${process.exitValue()}\n${out.toString(Charsets.UTF_8)}"
+    }
+
+    private companion object { const val PIPE_BUFFER = 32 * 1024; const val MAX_OUTPUT = 64 * 1024 }
 }

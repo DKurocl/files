@@ -7,9 +7,9 @@ import android.provider.MediaStore
 import java.io.File
 import ua.olex.files.model.FileEntry
 
-data class Volume(val label: String, val path: String, val removable: Boolean) {
-    val total: Long get() = runCatching { StatFs(path).totalBytes }.getOrDefault(0)
-    val free: Long get() = runCatching { StatFs(path).availableBytes }.getOrDefault(0)
+data class Volume(val label: String, val path: String, val removable: Boolean, private val knownTotal: Long? = null, private val knownFree: Long? = null) {
+    val total: Long get() = knownTotal ?: runCatching { StatFs(path).totalBytes }.getOrDefault(0)
+    val free: Long get() = knownFree ?: runCatching { StatFs(path).availableBytes }.getOrDefault(0)
 }
 
 /** Mounted storage: the internal storage, and any SD card or USB drive that is in. */
