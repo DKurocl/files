@@ -42,6 +42,9 @@ class OperationEngine(
 
     fun delete(paths: List<String>): Operation = start(OpKind.Delete, "Deleting ${count(paths)}") { op -> Runner(op, null).delete(paths) }
 
+    /** A job that is not a copy, move or delete (extract, compress): [body] runs on the IO dispatcher, reports through [Work], and ends the operation by returning. */
+    fun run(kind: OpKind, title: String, body: (Work) -> Unit): Operation = start(kind, title) { op -> Work(op, clock).also { body(it) }.finish() }
+
     private fun count(paths: List<String>) = if (paths.size == 1) Paths.name(paths[0]) else "${paths.size} items"
 
     private fun start(kind: OpKind, title: String, body: suspend (Operation) -> Unit): Operation {

@@ -20,27 +20,29 @@ internal class SevenZReader(file: File, private val password: CharArray?) : Arch
         sevenZ = try {
             SevenZFile.builder().setFile(file).also { if (password != null) it.setPassword(password.copyOf()) }.get()
         } catch (e: PasswordRequiredException) { throw PasswordRequired() }
-        catch (e: IOException) { throw if (password != null && looksLikeBadPassword(e)) WrongPassword() else UnsupportedArchive(e.message ?: "Damaged 7z file") }
+        catch (e: IOException) { throw if (password != null) WrongPassword() else UnsupportedArchive(e.message ?: "Damaged 7z file") }
         val found = LinkedHashMap<String, SevenZArchiveEntry>()
-        val listed = mutableListOf<ArchiveEntry>()
-        for (e in sevenZ.entries) {
-            val path = ArchivePaths.clean(e.name) ?: continue
-            found[path] = e
-            val encrypted = !e.isDirectory && e.hasStream() && e.contentMethods?.any { it.method == SevenZMethod.AES256SHA256 } == true
-            listed += ArchiveEntry(path, e.isDirectory, if (e.isDirectory) 0 else e.size, if (e.hasLastModifiedDate) e.lastModifiedTime.toMillis() else 0, encrypted)
-        }
+        for (e in sevenZ.entries) { val path = ArchivePaths.clean(e.name) ?: continue; found[path] = e }
         raw = found
-        entries = ArchivePaths.withParents(listed)
-        needsPassword = listed.any { it.encrypted }
-        if (needsPassword) {
-            if (password == null) throw PasswordRequired()
-            // The header may be plain while the data is protected: prove the password on the smallest protected file.
-            val probe = listed.filter { it.encrypted && it.size > 0 }.minByOrNull { it.size }
-            if (probe != null) try { stream(raw.getValue(probe.path)).readBytes() } catch (e: IOException) { throw WrongPassword() }
+        // Whether the data is protected is only known once a stream is built (entries do not say before that), so ask the first one.
+        val first = found.values.firstOrNull { it.hasStream() && !it.isDirectory }
+        var protected = false
+        if (first != null) {
+            try {
+                sevenZ.getInputStream(first).use { s ->
+                    // With a password, read the start of it: a wrong key makes LZMA2 or the checksum fail within the first block.
+                    if (password != null) { val b = ByteArray(1 shl 20); var left = b.size; while (left > 0) { val n = s.read(b, 0, left); if (n < 0) break; left -= n } }
+                }
+                protected = first.contentMethods?.any { it.method == SevenZMethod.AES256SHA256 } == true
+            } catch (e: PasswordRequiredException) { throw PasswordRequired() }
+            catch (e: IOException) { throw if (password != null) WrongPassword() else UnsupportedArchive(e.message ?: "Damaged 7z file") }
         }
+        val listed = found.map { (path, e) ->
+            ArchiveEntry(path, e.isDirectory, if (e.isDirectory) 0 else e.size, if (e.hasLastModifiedDate) e.lastModifiedTime.toMillis() else 0, protected && e.hasStream() && !e.isDirectory)
+        }
+        entries = ArchivePaths.withParents(listed)
+        needsPassword = protected
     }
-
-    private fun looksLikeBadPassword(e: IOException) = true
 
     private fun stream(entry: SevenZArchiveEntry): InputStream = sevenZ.getInputStream(entry)
 
