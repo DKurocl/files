@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.update
 import ua.olex.files.model.ConflictPolicy
 import ua.olex.files.model.FileEntry
 
-enum class OpKind(val label: String) { Copy("Copy"), Move("Move"), Delete("Delete") }
+enum class OpKind(val label: String, val past: String) { Copy("Copy", "Copied"), Move("Move", "Moved"), Delete("Delete", "Deleted") }
 
 /** A name already taken at the target. */
 data class Conflict(val source: FileEntry, val existing: FileEntry)
@@ -32,6 +32,9 @@ class Operation internal constructor(val id: Long, val kind: OpKind, val title: 
     private val done = CompletableDeferred<Progress>()
     internal var job: Job? = null
 
+    /** What it works on, without the verb: "photos" or "12 items". */
+    val subject: String get() = title.substringAfter(' ')
+
     fun pause() { if (!progress.value.finished) gate.value = false }
     fun resume() { gate.value = true }
     fun cancel() { gate.value = true; job?.cancel() }
@@ -41,7 +44,9 @@ class Operation internal constructor(val id: Long, val kind: OpKind, val title: 
     suspend fun await(): Progress = done.await()
 
     internal fun update(change: (Progress) -> Progress) = _progress.update(change)
-    internal fun finish(final: Progress) { _progress.value = final; done.complete(final) }
+    /** The first call wins; later ones (the completion handler after the body already finished) change nothing. */
+    @Synchronized
+    internal fun finish(final: Progress) { if (!done.isCompleted) { _progress.value = final; done.complete(final) } }
 
     /** Suspends while paused. Called between small chunks of work, so a pause takes effect within a buffer. */
     internal suspend fun checkpoint() {

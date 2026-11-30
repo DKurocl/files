@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -245,5 +246,20 @@ class OperationEngineTest {
         assertTrue("smoothed between 1 and 3 MB/s: $second", second in 1_500_000..2_500_000)
         assertEquals(null, SpeedMeter { 0 }.etaSeconds(100))
         assertEquals(11L, m.etaSeconds(20_000_000)?.let { if (it in 5..30) 11L else it })
+    }
+
+    @Test fun cancellingBeforeTheWorkEvenStartsStillEndsTheOperation() = runBlocking {
+        write("/a.txt", "A"); File(root, "dst").mkdirs()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        // The only thread is busy, so the operation's coroutine cannot start before it is cancelled.
+        val busy = kotlinx.coroutines.newSingleThreadContext("busy")
+        val e = OperationEngine(fs, scope, busy)
+        val blocker = scope.launch(busy) { gate.await() }
+        val op = e.copy(listOf("/a.txt"), "/dst", never)
+        op.cancel()
+        val p = withTimeout(5_000) { op.await() }
+        assertEquals(OpState.Cancelled, p.state)
+        gate.complete(Unit); blocker.cancelAndJoin(); busy.close()
+        assertFalse(exists("/dst/a.txt"))
     }
 }

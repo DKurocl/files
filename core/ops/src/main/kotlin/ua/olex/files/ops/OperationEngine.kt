@@ -56,6 +56,13 @@ class OperationEngine(
                 op.finish(op.progress.value.copy(state = OpState.Failed, problems = op.progress.value.problems + Problem("", e.message ?: e.toString())))
             }
         }
+        // A cancel can arrive before the body ever starts; then nothing above runs, and this still ends the operation.
+        op.job!!.invokeOnCompletion { cause ->
+            if (!op.progress.value.finished) {
+                val state = if (cause is CancellationException) OpState.Cancelled else OpState.Failed
+                op.finish(op.progress.value.copy(state = state, bytesPerSecond = 0, etaSeconds = null))
+            }
+        }
         return op
     }
 

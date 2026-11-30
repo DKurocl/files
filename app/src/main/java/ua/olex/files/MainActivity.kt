@@ -16,7 +16,7 @@ import ua.olex.family.splashReveal
 
 /** The one activity: the home page and the folders, all drawn from the :family kit. */
 class MainActivity : ComponentActivity() {
-    private val services by lazy { createFilesServices(applicationContext) }
+    private val services by lazy { (application as FilesApplication).services }
     private val viewModel: BrowseViewModel by viewModels {
         viewModelFactory { initializer { BrowseViewModel(services.fs, services.prefs, { services.volumes().map { it.path }.toSet() }) } }
     }

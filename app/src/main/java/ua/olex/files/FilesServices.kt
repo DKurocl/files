@@ -19,6 +19,9 @@ class FilesServices(
     val recent: () -> List<FileEntry>,
     val launcher: Launcher,
     val hasAccess: () -> Boolean,
+    val center: ua.olex.files.ops.OperationCenter,
+    val broker: ConflictBroker,
+    val ops: OpsController,
 ) {
     fun fileOf(entry: FileEntry): File = fs.toFile(entry.path)
 }
@@ -26,14 +29,19 @@ class FilesServices(
 @Composable
 fun rememberFilesServices(): FilesServices {
     val context = LocalContext.current.applicationContext
-    return remember(context) { createFilesServices(context) }
+    return remember(context) { (context as FilesApplication).services }
 }
 
 fun createFilesServices(context: Context): FilesServices {
     val fs = LocalFileSystem(File("/"))
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
+    val center = ua.olex.files.ops.OperationCenter(ua.olex.files.ops.OperationEngine(fs, scope))
+    val broker = ConflictBroker()
+    val trash = ua.olex.files.ops.Trash(fs, { volumes(context).map { it.path } })
     return FilesServices(
         fs = fs, prefs = FilesPrefs(context), thumbnails = Thumbnails(context, { fs.toFile(it.path) }),
         volumes = { volumes(context) }, shortcuts = ::shortcuts, recent = { recentFiles(context) },
         launcher = SystemLauncher(context), hasAccess = { Environment.isExternalStorageManager() },
+        center = center, broker = broker, ops = OpsController(context, center, broker, trash, scope),
     )
 }

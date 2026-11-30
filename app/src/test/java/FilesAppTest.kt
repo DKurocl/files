@@ -61,7 +61,11 @@ class FilesAppTest {
         val context = RuntimeEnvironment.getApplication()
         val fs = LocalFileSystem(File("/"))
         val volume = Volume("Internal storage", root.path, false)
-        val services = FilesServices(fs, FilesPrefs(context), Thumbnails(context, { fs.toFile(it.path) }), { listOf(volume) }, { emptyList() }, { emptyList<FileEntry>() }, launcher, { access })
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+        val center = ua.olex.files.ops.OperationCenter(ua.olex.files.ops.OperationEngine(fs, scope))
+        val broker = ConflictBroker()
+        val ops = OpsController(center, broker, ua.olex.files.ops.Trash(fs, { listOf(root.path) }), scope, Dispatchers.Unconfined, {})
+        val services = FilesServices(fs, FilesPrefs(context), Thumbnails(context, { fs.toFile(it.path) }), { listOf(volume) }, { emptyList() }, { emptyList<FileEntry>() }, launcher, { access }, center, broker, ops)
         val vm = BrowseViewModel(fs, services.prefs, { setOf(root.path) }, Dispatchers.Unconfined)
         rule.setContent { FamilyTheme { FilesApp(services, vm) } }
     }
