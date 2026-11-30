@@ -21,7 +21,7 @@ every `FileSystem` passes the same contract test suite.
 
 - Copy the pixel-apk skill from DKurocl/pixel-apk into `.agents/skills/pixel-apk/`, scaffold with
   `new_app.py`, package `ua.olex.files`, the modules above, the owner's pins.
-- Family parts from DKurocl/music (fonts, symbols, theme, Family.kt, splash handoff).
+- The scaffold already contains the `:family` kit; do not copy parts from other apps.
 - CI: build, tests, lint, R8 release, owner-key signing and certificate check, publish `files-v<versionCode>`.
 - Done when: CI publishes a signed APK of an empty family-style screen.
 

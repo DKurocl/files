@@ -86,8 +86,7 @@ background except a copy or move the owner started.
 Bottom navigation: **Browse**, **Search**, **Storage**, **Apps**. Settings from the Browse header.
 Browse home: volumes (internal, USB, SD), bookmarks, network places, Recent, Trash.
 
-Exactly the family style in [docs/FAMILY-STYLE.md](docs/FAMILY-STYLE.md). Reuse DKurocl/music code:
-`Family.kt`, `Symbols.kt`, `MotionGlyph.kt`, `Theme.kt`, `SplashHandoff.kt`, haptics. File type
+Exactly the family style in [docs/FAMILY-STYLE.md](docs/FAMILY-STYLE.md). Build every screen from the `:family` kit. File type
 icons are Material Symbols in a tinted rounded square per type.
 
 Every state designed: no permission yet, Shizuku missing or not running, empty folder, share
