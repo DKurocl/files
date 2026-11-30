@@ -60,6 +60,7 @@ fun StorageScreen(state: StorageState, volumes: List<Volume>, bottomBar: @Compos
                 Text("Looking at your files: ${state.files} so far", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LinearProgressIndicator(Modifier.fillMaxWidth())
             }
+            is StorageState.Failed -> EmptyState(Glyph.STORAGE, "Could not read the storage", state.message, action = "Try again", onAction = onRefresh)
             is StorageState.Ready -> {
                 CategoryBar(state.report, total)
                 if (total > 0) Text("${Formatter.formatFileSize(context, total - free)} used of ${Formatter.formatFileSize(context, total)}, ${Formatter.formatFileSize(context, free)} free", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

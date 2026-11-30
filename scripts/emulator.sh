@@ -36,6 +36,7 @@ PY
 
 # Baseline profile from real navigation, then the cold start of the R8 release build (the committed profile, if any), debug-signed.
 if ! ./gradlew :app:generateBaselineProfile; then
+    adb logcat -d -s AndroidRuntime:E FilesStorage:E | tail -60
     python3 - <<'PY'
 from pathlib import Path
 from xml.etree import ElementTree as ET

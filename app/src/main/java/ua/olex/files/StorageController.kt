@@ -24,6 +24,7 @@ sealed interface StorageState {
     data object Idle : StorageState
     data class Scanning(val files: Int) : StorageState
     data class Ready(val report: StorageReport, val installedApks: List<FileEntry>) : StorageState
+    data class Failed(val message: String) : StorageState
 }
 
 /** One list of Storage: rows, and for duplicates the groups they belong to (so "keep one" knows what to leave). */
@@ -59,8 +60,14 @@ class StorageController(
         job = scope.launch(io) {
             val ctx = currentCoroutineContext()
             var n = 0
-            val report = StorageScan.scan(fs, roots(), oldBefore = clock() - 90L * 24 * 3600 * 1000, checkpoint = { ctx.ensureActive(); if (++n % 500 == 0) _state.value = StorageState.Scanning(n) })
-            _state.value = StorageState.Ready(report, report.apks.filter { installed(it.path) })
+            try {
+                val report = StorageScan.scan(fs, roots(), oldBefore = clock() - 90L * 24 * 3600 * 1000, checkpoint = { ctx.ensureActive(); if (++n % 500 == 0) _state.value = StorageState.Scanning(n) })
+                _state.value = StorageState.Ready(report, report.apks.filter { installed(it.path) })
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e
+            } catch (e: Throwable) {
+                android.util.Log.e("FilesStorage", "scan failed", e)
+                _state.value = StorageState.Failed(e.message ?: e.javaClass.simpleName)
+            }
         }
     }
 
