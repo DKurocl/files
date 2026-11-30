@@ -1,0 +1,45 @@
+{
+ "password": "päss wörd д",
+ "files": {
+  "data/random.bin": {
+   "size": 70000,
+   "sha256": "d799b0c6e462921c0ac85d3392f5d2e933e03623921fe95b85793e319bca05f5"
+  },
+  "data/text.csv": {
+   "size": 25788,
+   "sha256": "cd61fb3eb43c3184d898a05a406591277df66e2fbe11773f295faff09baa652c"
+  },
+  "data/zeros.bin": {
+   "size": 65536,
+   "sha256": "de2f256064a0af797747c2b97505dc0b9f3df0de4f489eac731c23ae9ca9cc31"
+  },
+  "docs/deep/er/still/file with spaces.dat": {
+   "size": 5000,
+   "sha256": "cd5e6e6e5bc6b8e95db8fd1136d05ecb9b38a7d7d70347cea629f64169bfb4e3"
+  },
+  "docs/note.txt": {
+   "size": 22,
+   "sha256": "22fc2109200eabfac29a19e29ee09e20b96ee3d2692faad7bbc9af0be3e32462"
+  },
+  "docs/фото відпустки.txt": {
+   "size": 13,
+   "sha256": "f682a5ef26796a5f98678d3a028d07c8853e6c5fc01005b55bd95852d00fc917"
+  },
+  "empty.bin": {
+   "size": 0,
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "readme.txt": {
+   "size": 25,
+   "sha256": "3a50ca5189fb88647ae64fae54f46b56d2d974b7896f334932f84c546b725d76"
+  }
+ },
+ "dirs": [
+  "data",
+  "docs",
+  "docs/deep",
+  "docs/deep/er",
+  "docs/deep/er/still",
+  "docs/empty folder"
+ ]
+}
