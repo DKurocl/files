@@ -95,6 +95,41 @@ jobs:
             app/build/outputs/androidTest-results/
             app/build/reports/androidTests/
 
+  profile:
+    # Baseline profile and cold start on an emulator. Not a release gate: the profile is committed by hand from its log.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM and install pinned compile SDK
+        run: |
+          set -euo pipefail
+          sudo chmod a+rw /dev/kvm
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.1/android.jar" || ! -x "$ANDROID_HOME/build-tools/37.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;37.0.0'
+          fi
+      - name: Baseline profile and cold start on an API 35 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 360
+          script: bash scripts/profile.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: files-profile
+          path: |
+            emulator-evidence/
+            benchmark/build/outputs/connected_android_test_additional_output/
+
   network:
     # SMB has no server that runs on the JVM, so its contract test talks to a real Samba in a container.
     # SFTP (Apache MINA) and WebDAV (Tomcat) servers run inside the verify job's tests.
