@@ -1,0 +1,128 @@
+name: Files
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install pinned SDK
+        run: |
+          if [[ ! -f "$ANDROID_HOME/platforms/android-37.1/android.jar" || ! -x "$ANDROID_HOME/build-tools/37.0.0/aapt" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;37.0.0'
+          fi
+      - name: Test, lint and assemble with R8
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2/
+        run: ./gradlew --stacktrace :app:testDebugUnitTest :family:testDebugUnitTest :app:lintRelease :app:assembleRelease
+      - name: Build the design gallery contact sheet
+        run: |
+          python3 -m venv "$RUNNER_TEMP/files-gallery"
+          "$RUNNER_TEMP/files-gallery/bin/pip" install 'Pillow==12.0.0'
+          gallery=app/build/reports/ui-previews
+          "$RUNNER_TEMP/files-gallery/bin/python" .agents/skills/pixel-apk/scripts/gallery_sheet.py "$gallery" "$gallery/contact-sheet.png"
+      - name: Save test, lint and gallery reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: files-checks
+          path: |
+            **/build/test-results/
+            **/build/reports/
+      - name: Verify APK identity and alignment
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='ua.olex.files' versionCode='$GITHUB_RUN_NUMBER'" "$RUNNER_TEMP/badging"
+          # Files talks to a network share only when the owner adds one, so network permissions are allowed here.
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: files-signing-input
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: [verify]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: files-signing-input
+      - name: Install signing tools
+        run: |
+          if [[ ! -x "$ANDROID_HOME/build-tools/37.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;37.0.0'
+          fi
+      - name: Sign and verify owner certificate
+        env:
+          STORE: ${{ secrets.OWNER_KEYSTORE_B64 }}
+          STORE_PASS: ${{ secrets.OWNER_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.OWNER_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.OWNER_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${STORE:?Set OWNER_KEYSTORE_B64 in the Files repository}"
+          : "${STORE_PASS:?Set OWNER_KEYSTORE_PASSWORD}"
+          : "${KEY_ALIAS:?Set OWNER_KEY_ALIAS}"
+          : "${KEY_PASS:?Set OWNER_KEY_PASSWORD}"
+          umask 077
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          key="$RUNNER_TEMP/owner.jks"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE" | base64 -d > "$key"
+          mkdir delivery
+          apk="delivery/files-v$GITHUB_RUN_NUMBER.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "$apk" app-release-unsigned.apk
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          "$tools/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/certificate"
+          digest=$(sed -nE 's/^.*[Ss]igner.*certificate SHA-256 digest: ([[:xdigit:]]{64})[[:space:]]*$/\1/p' "$RUNNER_TEMP/certificate" | tr A-F a-f | sort -u)
+          test "$digest" = 5c2e57db99715e0fc65befdcf8febd1a00222a104a24d635f27f97d949abc107
+          (cd delivery && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: files-v${{ github.run_number }}
+          path: |
+            delivery/*.apk
+            delivery/SHA256SUMS
+          if-no-files-found: error
+
+  # Publishes the signed APK as a GitHub release for Obtainium, only for a commit whose message
+  # starts with "Release ", and only after signing and the owner certificate check passed.
+  release:
+    needs: [sign]
+    if: github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release ')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: files-v${{ github.run_number }}
+      - name: Publish files-v${{ github.run_number }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="files-v$GITHUB_RUN_NUMBER"
+          ls -l
+          sha256sum -c SHA256SUMS
+          gh release create "$tag" "$tag.apk" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Files $GITHUB_RUN_NUMBER" --notes "Signed with the owner key. Install or update through Obtainium (filter ^files-)."
