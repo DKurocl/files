@@ -129,4 +129,59 @@ class BrowseViewModelTest {
         vm.toggleBookmark("/docs")
         assertTrue(vm.state.value.bookmarks.isEmpty())
     }
+
+    @Test fun copyAndCutKeepTheFilesAndClearTheSelection() = runTest(dispatcher) {
+        vm.open("/docs"); advanceUntilIdle()
+        vm.toggle("/docs/b2.txt"); vm.copySelection()
+        assertEquals(Clip(listOf("/docs/b2.txt"), false), vm.state.value.clip)
+        assertTrue(vm.state.value.selection.isEmpty())
+        vm.toggle("/docs/b10.txt"); vm.cutSelection()
+        assertEquals(Clip(listOf("/docs/b10.txt"), true), vm.state.value.clip)
+        vm.clearClip()
+        assertEquals(null, vm.state.value.clip)
+    }
+
+    @Test fun creatingAFolderAndAFileReloadsTheListing() = runTest(dispatcher) {
+        vm.open("/docs"); advanceUntilIdle()
+        vm.createFolder("New folder"); advanceUntilIdle()
+        vm.createFile("todo.txt"); advanceUntilIdle()
+        assertTrue("New folder" in names()); assertTrue("todo.txt" in names())
+        assertTrue(File(root, "docs/todo.txt").exists())
+    }
+
+    @Test fun badNamesAreRefusedWithAWordAndNothingHappens() = runTest(dispatcher) {
+        vm.open("/docs"); advanceUntilIdle()
+        vm.createFolder(" "); assertEquals("The name is empty.", vm.state.value.notice); vm.dismissNotice()
+        vm.createFolder("a/b"); assertEquals("A name cannot contain a slash.", vm.state.value.notice); vm.dismissNotice()
+        vm.createFile(".."); assertEquals("That name is not allowed.", vm.state.value.notice)
+        advanceUntilIdle()
+        assertEquals(listOf("sub", "b2.txt", "b10.txt"), names())
+    }
+
+    @Test fun anExistingNameIsAnoticeNotACrashAndNeverOverwrites() = runTest(dispatcher) {
+        vm.open("/docs"); advanceUntilIdle()
+        vm.createFile("b2.txt"); advanceUntilIdle()
+        assertTrue(vm.state.value.notice!!.contains("already exists"))
+        assertEquals("two!", File(root, "docs/b2.txt").readText())
+    }
+
+    @Test fun renamingKeepsTheContentAndRefusesATakenName() = runTest(dispatcher) {
+        vm.open("/docs"); advanceUntilIdle()
+        vm.rename("/docs/b2.txt", "renamed.txt"); advanceUntilIdle()
+        assertTrue("renamed.txt" in names()); assertFalse("b2.txt" in names())
+        assertEquals("two!", File(root, "docs/renamed.txt").readText())
+        vm.rename("/docs/renamed.txt", "b10.txt"); advanceUntilIdle()
+        assertTrue(vm.state.value.notice!!.contains("already exists"))
+        assertTrue("renamed.txt" in names())
+    }
+
+    @Test fun aBatchRenameAppliesOnlyAValidPlan() = runTest(dispatcher) {
+        vm.open("/docs"); advanceUntilIdle()
+        val plan = ua.olex.files.model.BatchRename.plan(listOf("b2.txt", "b10.txt"), ua.olex.files.model.RenamePattern("file {n}"))
+        vm.renameBatch(plan); advanceUntilIdle()
+        assertTrue("file 1.txt" in names()); assertTrue("file 2.txt" in names())
+        val bad = ua.olex.files.model.BatchRename.plan(listOf("file 1.txt"), ua.olex.files.model.RenamePattern(""))
+        vm.renameBatch(bad); advanceUntilIdle()
+        assertTrue("file 1.txt" in names())
+    }
 }

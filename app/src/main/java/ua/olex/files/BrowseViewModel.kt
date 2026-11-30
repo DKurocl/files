@@ -31,7 +31,13 @@ data class BrowseState(
     val showHidden: Boolean = false,
     val grid: Boolean = false,
     val bookmarks: List<String> = emptyList(),
+    /** Copied or cut files waiting for a folder to be pasted into. */
+    val clip: Clip? = null,
+    /** One line about what just happened or failed, until it is dismissed. */
+    val notice: String? = null,
 )
+
+data class Clip(val paths: List<String>, val move: Boolean)
 
 /**
  * The browse logic, away from the screens: which folder is open, what it holds, how it is sorted, what
@@ -87,6 +93,58 @@ class BrowseViewModel(
     fun setSort(order: SortOrder) { prefs.sort = order; _state.update { it.copy(sort = order).publish() } }
     fun setShowHidden(on: Boolean) { prefs.showHidden = on; _state.update { it.copy(showHidden = on, selection = emptySet()).publish() } }
     fun setGrid(on: Boolean) { prefs.grid = on; _state.update { it.copy(grid = on) } }
+
+    fun copySelection() = _state.update { it.copy(clip = Clip(it.selection.toList(), false), selection = emptySet()) }
+    fun cutSelection() = _state.update { it.copy(clip = Clip(it.selection.toList(), true), selection = emptySet()) }
+    fun clearClip() = _state.update { it.copy(clip = null) }
+    fun say(message: String) = _state.update { it.copy(notice = message) }
+    fun dismissNotice() = _state.update { it.copy(notice = null) }
+
+    private fun nameProblem(name: String): String? = when {
+        name.isBlank() -> "The name is empty."
+        '/' in name -> "A name cannot contain a slash."
+        name == "." || name == ".." -> "That name is not allowed."
+        else -> null
+    }
+
+    /** Runs a file system change off the main thread, then reloads the folder; a failure becomes a notice. */
+    private fun change(failure: String, block: () -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(io) { runCatching(block) }
+            result.onFailure { e -> say(if ((e as? FsException)?.error == FsError.AlreadyExists) "$failure It already exists." else "$failure ${e.message ?: "Something went wrong."}") }
+            refresh()
+        }
+    }
+
+    fun createFolder(name: String) {
+        val dir = _state.value.path ?: return
+        nameProblem(name)?.let { say(it); return }
+        change("Could not create the folder.") { fs.mkdir(Paths.join(dir, name.trim())) }
+    }
+
+    fun createFile(name: String) {
+        val dir = _state.value.path ?: return
+        nameProblem(name)?.let { say(it); return }
+        change("Could not create the file.") {
+            val path = Paths.join(dir, name.trim())
+            if (fs.stat(path) != null) throw FsException(FsError.AlreadyExists, "Already exists")
+            fs.openWrite(path).close()
+        }
+    }
+
+    fun rename(path: String, newName: String) {
+        nameProblem(newName)?.let { say(it); return }
+        val parent = Paths.parent(path) ?: return
+        change("Could not rename.") { fs.rename(path, Paths.join(parent, newName.trim())) }
+        clearSelection()
+    }
+
+    fun renameBatch(plan: ua.olex.files.model.RenamePlan) {
+        val dir = _state.value.path ?: return
+        if (!plan.ok || plan.renames.isEmpty()) return
+        change("Could not rename.") { ua.olex.files.ops.Renamer.apply(fs, dir, plan.renames) }
+        clearSelection()
+    }
 
     fun toggleBookmark(path: String) {
         val p = Paths.normalize(path)
