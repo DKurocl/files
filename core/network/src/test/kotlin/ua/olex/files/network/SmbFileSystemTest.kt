@@ -16,6 +16,6 @@ class SmbFileSystemTest : FileSystemContract() {
         fun empty() { for (e in fs.list("/")) runCatching { fs.delete(e.path, recursive = true) } }
         empty()
         // SMB refuses " < > | : * ? in names by protocol; Samba cannot delete a name of the full 255 bytes (it fails on close), so the long-name test uses 240.
-        return Fixture(fs = fs, close = { empty(); fs.close() }, refusedChars = "\"<>|:*?", longestName = 240)
+        return Fixture(fs = fs, close = { empty(); fs.close() }, refusedChars = "\"<>|:*?", longestName = 240, caseInsensitive = true)
     }
 }

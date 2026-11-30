@@ -32,6 +32,8 @@ abstract class FileSystemContract {
         val refusedChars: String = "",
         /** The longest name, in bytes, this server can also delete again. */
         val longestName: Int = 255,
+        /** True for servers that treat "A.txt" and "a.txt" as one name (SMB shares do). */
+        val caseInsensitive: Boolean = false,
     )
 
     protected abstract fun open(): Fixture
@@ -191,6 +193,7 @@ abstract class FileSystemContract {
     @Test fun namesInEveryScriptAndWithOddCharacters() {
         val odd = listOf("Фото відпустки 2024.jpg", "日本語のファイル.txt", "emoji 😀 file.txt", "a b  c.txt", "UPPER.TXT", "upper.txt", "ą-ę-ć.txt", "with'quote\".txt", "100% real & true.txt", "naïve résumé.pdf")
             .filter { name -> name.none { it in fixture.refusedChars } }
+            .let { all -> if (fixture.caseInsensitive) all.filter { it != "upper.txt" } else all }
         for ((i, name) in odd.withIndex()) write("/$name", "content $i")
         assertEquals(odd.sorted(), names("/"))
         for ((i, name) in odd.withIndex()) assertEquals("content $i", String(read("/$name")))

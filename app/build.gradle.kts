@@ -16,6 +16,10 @@ android {
         versionName = code.toString()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    packaging {
+        // The archive, SSH, SMB and WebDAV libraries each carry their own licence files at the same paths.
+        resources.excludes += setOf("META-INF/LICENSE*", "META-INF/NOTICE*", "META-INF/DEPENDENCIES", "META-INF/INDEX.LIST", "META-INF/*.kotlin_module", "META-INF/versions/**", "META-INF/AL2.0", "META-INF/LGPL2.1")
+    }
     buildFeatures { compose = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
     buildTypes {
@@ -28,7 +32,8 @@ android {
     lint {
         warningsAsErrors = true
         // Use the owner's pinned versions and arm64-only device configuration.
-        disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable", "ChromeOsAbiSupport", "UseKtx")
+        // Flagged inside BouncyCastle's own jar (a TLS helper Files never calls); Files' own TLS uses OkHttp's default trust.
+        disable += setOf("TrustAllX509TrustManager", "GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable", "ChromeOsAbiSupport", "UseKtx")
     }
 }
 dependencies {
