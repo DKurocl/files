@@ -124,10 +124,11 @@ private fun ToolButtonRow(label: String, onClick: () -> Unit, primary: Boolean =
 
 /** The less common things to do with a selection. */
 @Composable
-fun MoreDialog(single: Boolean, onRename: () -> Unit, onRenameMany: () -> Unit, onProperties: () -> Unit, onSelectAll: () -> Unit, onDeleteForever: () -> Unit, onDismiss: () -> Unit) {
+fun MoreDialog(single: Boolean, onRename: () -> Unit, onRenameMany: () -> Unit, onProperties: () -> Unit, onSelectAll: () -> Unit, onCompress: () -> Unit, onDeleteForever: () -> Unit, onDismiss: () -> Unit) {
     val rows = buildList<Triple<String, ua.olex.family.Glyph, () -> Unit>> {
         if (single) { add(Triple("Rename", ua.olex.family.Glyph.EDIT, onRename)); add(Triple("Properties", ua.olex.family.Glyph.INFO, onProperties)) }
         else add(Triple("Rename with a pattern", ua.olex.family.Glyph.EDIT, onRenameMany))
+        add(Triple("Compress", ua.olex.family.Glyph.FOLDER_ZIP, onCompress))
         add(Triple("Select all", ua.olex.family.Glyph.SELECT_ALL, onSelectAll))
         add(Triple("Delete forever", ua.olex.family.Glyph.DELETE, onDeleteForever))
     }

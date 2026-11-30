@@ -31,7 +31,7 @@ dependencies {
     implementation(libs.zip4j)
     implementation(libs.libarchive)
     testImplementation(libs.junit)
-    testImplementation("org.json:json:20250517")
+    testImplementation(libs.org.json)
     testImplementation(libs.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.test.runner)

@@ -14,6 +14,7 @@ commons-compress = "1.28.0"
 xz = "1.12"
 zip4j = "2.11.6"
 libarchive = "1.1.6"
+org-json = "20250517"
 androidx-junit = "1.3.0"
 test-runner = "1.7.0"
 [plugins]
@@ -35,6 +36,7 @@ junit = { module = "junit:junit", version.ref = "junit" }
 commons-compress = { module = "org.apache.commons:commons-compress", version.ref = "commons-compress" }
 xz = { module = "org.tukaani:xz", version.ref = "xz" }
 zip4j = { module = "net.lingala.zip4j:zip4j", version.ref = "zip4j" }
+org-json = { module = "org.json:json", version.ref = "org-json" }
 libarchive = { module = "me.zhanghai.android.libarchive:library", version.ref = "libarchive" }
 androidx-junit = { module = "androidx.test.ext:junit", version.ref = "androidx-junit" }
 test-runner = { module = "androidx.test:runner", version.ref = "test-runner" }

@@ -23,7 +23,9 @@ class OpsController(
     constructor(context: Context, center: OperationCenter, broker: ConflictBroker, trash: Trash, scope: CoroutineScope) :
         this(center, broker, trash, scope, Dispatchers.IO, { context.startForegroundService(Intent(context, OperationService::class.java)) })
 
-    private fun begin(op: Operation): Operation { center.track(op); startService(); return op }
+    /** Starts watching an operation made elsewhere (extract, compress) and keeps the service alive for it. */
+    fun run(op: Operation): Operation { center.track(op); startService(); return op }
+    private fun begin(op: Operation): Operation = run(op)
 
     fun copy(paths: List<String>, targetDir: String) = begin(center.engine.copy(paths, targetDir, broker.resolver))
     fun move(paths: List<String>, targetDir: String) = begin(center.engine.move(paths, targetDir, broker.resolver))

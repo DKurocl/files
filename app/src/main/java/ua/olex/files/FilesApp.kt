@@ -14,6 +14,10 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
+import ua.olex.files.model.Conflicts
+import ua.olex.files.ops.OpState
 import ua.olex.files.ops.OperationCenter
 import ua.olex.files.ops.TrashItem
 import androidx.compose.animation.AnimatedContent
@@ -62,6 +66,11 @@ private sealed interface FolderDialog {
     data object More : FolderDialog
     data class Rename(val path: String) : FolderDialog
     data class DeleteForever(val paths: List<String>) : FolderDialog
+    data class Compress(val paths: List<String>) : FolderDialog
+}
+
+private sealed interface ArchiveDialog {
+    data object Extract : ArchiveDialog
 }
 
 /** How many operations have finished: the folder reloads when it grows, so a paste shows up without a pull to refresh. */
@@ -86,6 +95,11 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
         var trashOpen by rememberSaveable { mutableStateOf(false) }
         var properties by rememberSaveable { mutableStateOf<String?>(null) }
         var batch by rememberSaveable { mutableStateOf(false) }
+        var archive by rememberSaveable { mutableStateOf<String?>(null) }
+        var archiveDialog by remember { mutableStateOf<ArchiveDialog?>(null) }
+        var archiveNotice by remember { mutableStateOf<String?>(null) }
+        val browser = remember(archive) { archive?.let { ArchiveBrowser(File(it), File(services.tempDir, "rar"), scope).also(ArchiveBrowser::open) } }
+        val archiveState by (browser?.state ?: remember { MutableStateFlow<ArchiveState>(ArchiveState.Loading) }).collectAsState()
         var dialog by remember { mutableStateOf<FolderDialog?>(null) }
         var trashTick by remember { mutableIntStateOf(0) }
         var trashNotice by remember { mutableStateOf<String?>(null) }
@@ -103,14 +117,14 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
         fun beforeOperation() {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { services.ops.trash.purge() } } }
+        LaunchedEffect(Unit) { withContext(Dispatchers.IO) { runCatching { services.ops.trash.purge() }; runCatching { services.tempDir.deleteRecursively() } } }
         val finished by produceState(0, services.center) { finishedCount(services.center).collect { value = it } }
         LaunchedEffect(finished) { if (finished > 0) vm.refresh() }
         val labels = remember(volumes) { volumes.associate { it.path to it.label } }
         val listStates = remember { mutableMapOf<String, LazyListState>() }
         val gridStates = remember { mutableMapOf<String, LazyGridState>() }
         val route = when {
-            preview != null -> "preview:$preview"; properties != null -> "properties:$properties"; batch -> "batch"; options -> "options"; trashOpen -> "trash"
+            preview != null -> "preview:$preview"; properties != null -> "properties:$properties"; batch -> "batch"; options -> "options"; trashOpen -> "trash"; archive != null -> "archive"
             state.path == null -> "home"; else -> "folder"
         }
         val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
@@ -158,6 +172,24 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                         val picked = selectedEntries().map { it.name }
                         BatchRenamePage(picked, state.raw.map { it.name }.toSet() - picked.toSet(), { plan -> batch = false; vm.renameBatch(plan) }, { batch = false })
                     }
+                    r == "archive" -> {
+                        val file = File(archive ?: return@AnimatedContent)
+                        ArchiveScreen(file.name, archiveState, services.thumbnails,
+                            if (operations.isEmpty()) null else ({ OperationsCard(operations) { op -> services.center.dismiss(op) } }), archiveNotice,
+                            onEnter = { browser?.enter(it) },
+                            onOpenFile = { e ->
+                                val dir = File(services.tempDir, "open-${System.nanoTime()}")
+                                scope.launch {
+                                    val op = services.archives.extract(file, browser?.password, setOf(e.path), e.path.substringBeforeLast('/', ""), dir.path)
+                                    val p = withContext(Dispatchers.IO) { op.await() }
+                                    services.center.dismiss(op)
+                                    if (p.state == OpState.Done && p.problems.isEmpty()) services.launcher.openWith(File(dir, e.name)) else archiveNotice = "Could not open ${e.name}: ${p.problems.firstOrNull()?.message ?: "failed"}"
+                                }
+                            },
+                            onToggle = { browser?.toggle(it) }, onBack = { if (browser?.up() != true) { archive = null; archiveNotice = null } },
+                            onAction = { a -> when (a) { ArchiveAction.Extract -> archiveDialog = ArchiveDialog.Extract; ArchiveAction.SelectAll -> browser?.selectAll(); ArchiveAction.Retry -> browser?.open() } },
+                            onDismissNotice = { archiveNotice = null })
+                    }
                     r == "options" -> OptionsPage(state.grid, state.showHidden, state.sort, state.path in state.bookmarks, vm::setGrid, vm::setShowHidden, vm::setSort, { state.path?.let(vm::toggleBookmark) }, { options = false })
                     r == "trash" -> TrashScreen(trashItems, trashNotice, services.thumbnails,
                         onRestore = { item -> scope.launch(Dispatchers.IO) { trashNotice = runCatching { "Restored to ${services.ops.trash.restore(item)}." }.getOrElse { "Could not restore ${item.name}." }; trashTick++ } },
@@ -168,7 +200,7 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                     else -> {
                         val path = state.path ?: return@AnimatedContent
                         FolderScreen(state, labels, services.thumbnails, listStates.getOrPut(path) { LazyListState() }, gridStates.getOrPut(path) { LazyGridState() }, if (operations.isEmpty()) null else ({ OperationsCard(operations) { op -> services.center.dismiss(op) } }),
-                            onOpen = { e -> if (e.isDirectory) vm.open(e.path) else preview = e.path }, onToggle = vm::toggle, onBack = { vm.up() }, onNavigate = vm::open,
+                            onOpen = { e -> if (e.isDirectory) vm.open(e.path) else if (looksLikeArchive(e.name)) archive = e.path else preview = e.path }, onToggle = vm::toggle, onBack = { vm.up() }, onNavigate = vm::open,
                             onGrid = { vm.setGrid(!state.grid) }, onOptions = { options = true }, onSelectAll = vm::selectAll, onInvert = vm::invertSelection,
                             onAction = ::act, onRetry = vm::refresh)
                     }
@@ -179,11 +211,40 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                 FolderDialog.More -> MoreDialog(state.selection.size == 1,
                     onRename = { dialog = FolderDialog.Rename(state.selection.first()) }, onRenameMany = { dialog = null; batch = true },
                     onProperties = { dialog = null; properties = state.selection.first(); vm.clearSelection() }, onSelectAll = { dialog = null; vm.selectAll() },
+                    onCompress = { dialog = FolderDialog.Compress(state.selection.toList()) },
                     onDeleteForever = { dialog = FolderDialog.DeleteForever(state.selection.toList()) }, onDismiss = { dialog = null })
                 is FolderDialog.Rename -> NameDialog("Rename", Paths.name(d.path), "Rename", { name -> dialog = null; vm.rename(d.path, name) }, { dialog = null }, selectStem = true)
                 is FolderDialog.DeleteForever -> ConfirmDialog("Delete forever?", "${d.paths.size} item${if (d.paths.size == 1) "" else "s"} will be removed for good. This cannot be undone.", "Delete",
                     { dialog = null; vm.clearSelection(); beforeOperation(); services.ops.deleteForever(d.paths) }, { dialog = null }, danger = true)
+                is FolderDialog.Compress -> CompressDialog(
+                    defaultName = if (d.paths.size == 1) Paths.name(d.paths[0]) else Paths.name(state.path ?: "").ifEmpty { "Archive" },
+                    onCreate = { format, name, password ->
+                        dialog = null; vm.clearSelection(); beforeOperation()
+                        val dir = state.path
+                        if (dir != null) scope.launch(Dispatchers.IO) {
+                            val taken = runCatching { services.fs.list(dir).map { it.name }.toSet() }.getOrDefault(emptySet())
+                            val file = Conflicts.uniqueName(name.trim() + "." + format.extension, taken)
+                            services.archives.compress(d.paths, services.fs.toFile(Paths.join(dir, file)), format, password?.toCharArray())
+                        }
+                    }, onDismiss = { dialog = null })
                 null -> Unit
+            }
+            if (archive != null) {
+                (archiveState as? ArchiveState.NeedsPassword)?.let { ask -> PasswordDialog(ask.wrong, { browser?.open(it) }, { archive = null }) }
+                if (archiveDialog == ArchiveDialog.Extract) {
+                    val ready = archiveState as? ArchiveState.Ready
+                    val file = File(archive!!)
+                    ExtractDialog(file.name, if (ready?.selection?.isNotEmpty() == true) "${ready.selection.size} selected" else "everything", { intoNewFolder ->
+                        archiveDialog = null; beforeOperation()
+                        val only = browser?.selected; val base = if (only != null) ready?.folder.orEmpty() else ""
+                        scope.launch(Dispatchers.IO) {
+                            val parent = Paths.parent(file.path) ?: "/"
+                            val target = if (intoNewFolder) Paths.join(parent, Conflicts.uniqueName(archiveStem(file.name), runCatching { services.fs.list(parent).map { it.name }.toSet() }.getOrDefault(emptySet()))) else parent
+                            services.archives.extract(file, browser?.password, only, base, target)
+                            browser?.clearSelection()
+                        }
+                    }, { archiveDialog = null })
+                }
             }
             conflict?.let { c -> ConflictDialog(c.conflict) { c.answer(it) } }
         }

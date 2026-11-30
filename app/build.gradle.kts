@@ -35,6 +35,7 @@ dependencies {
     implementation(project(":family"))
     implementation(project(":core:fs"))
     implementation(project(":core:ops"))
+    implementation(project(":core:archive"))
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.compose)
     implementation(libs.coroutines.android)

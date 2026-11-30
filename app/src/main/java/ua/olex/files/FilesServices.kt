@@ -22,7 +22,10 @@ class FilesServices(
     val center: ua.olex.files.ops.OperationCenter,
     val broker: ConflictBroker,
     val ops: OpsController,
+    /** Where archives unpack what cannot stream, and where files opened from inside an archive are put. */
+    val tempDir: File = File(System.getProperty("java.io.tmpdir") ?: "/tmp", "files-temp"),
 ) {
+    val archives: ArchiveOps by lazy { ArchiveOps(ops, center, broker, fs, tempDir) }
     fun fileOf(entry: FileEntry): File = fs.toFile(entry.path)
 }
 
@@ -42,6 +45,6 @@ fun createFilesServices(context: Context): FilesServices {
         fs = fs, prefs = FilesPrefs(context), thumbnails = Thumbnails(context, { fs.toFile(it.path) }),
         volumes = { volumes(context) }, shortcuts = ::shortcuts, recent = { recentFiles(context) },
         launcher = SystemLauncher(context), hasAccess = { Environment.isExternalStorageManager() },
-        center = center, broker = broker, ops = OpsController(context, center, broker, trash, scope),
+        center = center, broker = broker, ops = OpsController(context, center, broker, trash, scope), tempDir = File(context.cacheDir, "archives"),
     )
 }

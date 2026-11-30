@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
@@ -293,6 +294,55 @@ class FilesAppTest {
         rule.onNodeWithText("Properties").performClick(); rule.waitForIdle()
         rule.onNodeWithText("SHA-256").performClick()
         rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("054edec1d0211f624fed0cbca9d4f9400b0e491c43742af2c5b0abebf0c990d8") > 0 }
+    }
+
+    private fun fixture(name: String) = java.io.File("../testdata/archives/$name").canonicalFile.also { it.copyTo(File(root, name), overwrite = true) }
+
+    @Test fun tappingAnArchiveLooksInsideAndExtractAllMakesTheExactTree() {
+        fixture("plain.zip")
+        show(); openStorage()
+        rule.onNodeWithText("plain.zip").performClick()
+        rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("readme.txt") > 0 }
+        rule.onNodeWithText("docs").assertIsDisplayed()
+        rule.onNodeWithText("docs").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("note.txt").assertIsDisplayed()
+        back()
+        rule.onNodeWithContentDescription("Extract all").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Extract").performClick()
+        waitFor("extracted") { File(root, "plain/data/random.bin").exists() && File(root, "plain/docs/note.txt").exists() }
+        assertEquals(70000L, File(root, "plain/data/random.bin").length())
+        assertTrue(File(root, "plain/docs/empty folder").isDirectory)
+    }
+
+    @Test fun anArchiveWithAPasswordAsksAndAWrongOneIsRefused() {
+        fixture("aes.zip")
+        show(); openStorage()
+        rule.onNodeWithText("aes.zip").performClick(); rule.waitForIdle()
+        rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("Password") > 0 }
+        rule.onNode(hasSetTextAction()).performTextInput("nope")
+        rule.onNodeWithText("Open").performClick()
+        rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("That password is wrong.") > 0 }
+        rule.onNode(hasSetTextAction()).performTextReplacement("p\u00e4ss w\u00f6rd \u0434")
+        rule.onNodeWithText("Open").performClick()
+        rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("readme.txt") > 0 }
+    }
+
+    @Test fun compressingTheSelectionMakesAnArchiveThatOpens() {
+        show(); openStorage()
+        select("Notes.txt", "data.bin")
+        rule.onNodeWithText("More").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Compress").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("7z").performClick()
+        rule.onNode(hasText("Create") and hasClickAction()).performClick()
+        waitFor("archive made") { root.listFiles { f -> f.name.endsWith(".7z") }!!.isNotEmpty() }
+        val made = root.listFiles { f -> f.name.endsWith(".7z") }!!.single()
+        ua.olex.files.archive.Archives.open(made, File(root, "tmp")).use { r -> assertEquals(setOf("Notes.txt", "data.bin"), r.entries.map { it.path }.toSet()) }
+    }
+
+    @Test fun archiveNamesAreRecognisedAndPlainFilesAreNot() {
+        assertTrue(looksLikeArchive("a.ZIP")); assertTrue(looksLikeArchive("b.tar.gz")); assertTrue(looksLikeArchive("c.7z")); assertTrue(looksLikeArchive("d.rar"))
+        assertFalse(looksLikeArchive("notes.txt")); assertFalse(looksLikeArchive("app.apk"))
+        assertEquals("Photos", archiveStem("Photos.tar.gz")); assertEquals("a.b", archiveStem("a.b.zip")); assertEquals("x", archiveStem("x"))
     }
 
     private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextCount(text: String) =

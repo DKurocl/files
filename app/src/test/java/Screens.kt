@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import ua.olex.files.archive.ArchiveEntry
+import ua.olex.files.archive.ArchiveFormat
 import ua.olex.files.fs.LocalFileSystem
 import ua.olex.files.ops.Conflict
 import ua.olex.files.ops.OpState
@@ -62,6 +64,22 @@ object Screens {
     )
     private val photo = f("Holiday 001.jpg", 3_400_000)
 
+    private val archiveEntries = listOf(
+        ArchiveEntry("data", true, 0, now - 9 * DAY), ArchiveEntry("data/random.bin", false, 70_000, now - 9 * DAY), ArchiveEntry("docs", true, 0, now - 9 * DAY),
+        ArchiveEntry("docs/note.txt", false, 24, now - 9 * DAY), ArchiveEntry("docs/\u0444\u043e\u0442\u043e \u0432\u0456\u0434\u043f\u0443\u0441\u0442\u043a\u0438.txt", false, 13, now - 9 * DAY),
+        ArchiveEntry("docs/deep", true, 0, now - 9 * DAY), ArchiveEntry("readme.txt", false, 25, now - 9 * DAY),
+    )
+
+    private fun archiveReady(folder: String): ArchiveState.Ready {
+        val shown = Sorting.sort(archiveEntries.filter { it.path.substringBeforeLast('/', "") == folder }.map { FileEntry(it.path, it.isDirectory, it.size, it.modified) }, SortOrder())
+        return ArchiveState.Ready(ArchiveFormat.Zip, archiveEntries, folder, shown, emptySet(), false)
+    }
+
+    @Composable
+    private fun ArchiveShown(state: ArchiveState) {
+        ArchiveScreen("Holiday photos.zip", state, null, null, null, {}, {}, {}, {}, {}, {})
+    }
+
     private fun cache(name: String, text: String): File = File(Files.createTempDirectory("files-gallery").toFile(), name).also { it.writeText(text) }
 
     val all: List<Pair<String, @Composable () -> Unit>> = listOf(
@@ -82,14 +100,23 @@ object Screens {
         "dialog-new" to centred { NewItemDialog({ _, _ -> }, {}) },
         "dialog-rename" to centred { NameDialog("Rename", "Holiday 001.jpg", "Rename", {}, {}, selectStem = true) },
         "dialog-conflict" to centred { ConflictDialog(Conflict(f("Holiday 001.jpg", 3_400_000, 1), f("Holiday 001.jpg", 2_900_000, 40)), {}) },
-        "dialog-more-one" to centred { MoreDialog(true, {}, {}, {}, {}, {}, {}) },
-        "dialog-more-many" to centred { MoreDialog(false, {}, {}, {}, {}, {}, {}) },
+        "dialog-more-one" to centred { MoreDialog(true, {}, {}, {}, {}, {}, {}, {}) },
+        "dialog-more-many" to centred { MoreDialog(false, {}, {}, {}, {}, {}, {}, {}) },
         "dialog-delete" to centred { ConfirmDialog("Delete forever?", "2 items will be removed for good. This cannot be undone.", "Delete", {}, {}, danger = true) },
         "trash" to { TrashScreen(trashed, null, null, {}, {}, {}, {}, {}) },
         "trash-empty" to { TrashScreen(emptyList(), null, null, {}, {}, {}, {}, {}) },
         "properties-file" to { PropertiesScreen(photo, LocalFileSystem(File("/")), {}) },
         "properties-folder" to { PropertiesScreen(entries[0], LocalFileSystem(File("/")), {}) },
         "batch-rename" to { BatchRenamePage(listOf("IMG_0412.jpg", "IMG_0413.jpg", "IMG_0414.jpg", "Holiday.png"), setOf("Notes.txt"), {}, {}) },
+        "archive-root" to { ArchiveShown(archiveReady("")) },
+        "archive-folder" to { ArchiveShown(archiveReady("docs")) },
+        "archive-selecting" to { ArchiveShown(archiveReady("").let { it.copy(selection = setOf("data", "readme.txt")) }) },
+        "archive-password" to { ArchiveShown(ArchiveState.NeedsPassword(false)) },
+        "archive-failed" to { ArchiveShown(ArchiveState.Failed("The file is damaged or not an archive Files can read.")) },
+        "dialog-password" to centred { PasswordDialog(false, {}, {}) },
+        "dialog-password-wrong" to centred { PasswordDialog(true, {}, {}) },
+        "dialog-extract" to centred { ExtractDialog("Photos.tar.gz", "everything", {}, {}) },
+        "dialog-compress" to centred { CompressDialog("Holiday", { _, _, _ -> }, {}) },
         "options" to { OptionsPage(false, false, SortOrder(), true, {}, {}, {}, {}, {}) },
         "preview-text" to { PreviewScreen(f("notes.txt", 2100), cache("notes.txt", "Shopping\n- bread\n- milk\n\nКупити хліб і молоко.\n日本語のメモ\n"), {}, {}, {}) },
         "preview-none" to { PreviewScreen(f("clip.mp4", 220_000_000), File("/nonexistent/clip.mp4"), {}, {}, {}) },
