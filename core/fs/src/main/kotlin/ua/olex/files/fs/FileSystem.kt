@@ -6,7 +6,7 @@ import java.io.OutputStream
 import ua.olex.files.model.FileEntry
 
 /** Why an operation failed, in terms every file system can express. */
-enum class FsError { NotFound, AlreadyExists, PermissionDenied, NotADirectory, IsADirectory, NotEmpty, Io }
+enum class FsError { NotFound, AlreadyExists, PermissionDenied, NotADirectory, IsADirectory, NotEmpty, CrossVolume, Io }
 
 class FsException(val error: FsError, message: String, cause: Throwable? = null) : IOException(message, cause)
 
@@ -38,7 +38,7 @@ interface FileSystem {
     /** Creates a folder and any missing parents; fine if it exists. */
     fun mkdirs(path: String)
 
-    /** Renames or moves inside this file system. Fails if the target exists. */
+    /** Renames or moves inside this file system. Fails if the target exists, and with [FsError.CrossVolume] when the target is on another volume (the caller then copies). */
     fun rename(from: String, to: String)
 
     /** Deletes a file or a folder; a folder with content needs [recursive]. A symbolic link is removed, never followed. */

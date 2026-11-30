@@ -42,6 +42,8 @@ class LocalFileSystem(private val root: File = File("/"), override val id: Strin
         throw FsException(FsError.PermissionDenied, "Permission denied: $path", e)
     } catch (e: DirectoryNotEmptyException) {
         throw FsException(FsError.NotEmpty, "Folder is not empty: $path", e)
+    } catch (e: java.nio.file.AtomicMoveNotSupportedException) {
+        throw FsException(FsError.CrossVolume, "Cannot move across volumes: $path", e)
     } catch (e: NotDirectoryException) {
         throw FsException(FsError.NotADirectory, "Not a folder: $path", e)
     } catch (e: java.io.FileNotFoundException) {
