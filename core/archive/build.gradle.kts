@@ -15,8 +15,9 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { it.environment("LC_ALL", "C.UTF-8"); it.jvmArgs("-Dsun.jnu.encoding=UTF-8", "-Dfile.encoding=UTF-8") }
     }
-    // The fixtures live once, at the repository root, and are read by both the JVM tests and the device tests.
-    sourceSets["androidTest"].assets.srcDir("../../testdata/archives")
+    // The fixtures live once, at the repository root, and the JVM tests read them there. The device tests need
+    // only the RAR ones (and the expectations); Android's asset merger also refuses names such as plain.tar and plain.tar.gz together.
+    sourceSets["androidTest"].assets.srcDir("build/fixture-assets")
     lint {
         warningsAsErrors = true
         disable += setOf("GradleDependency", "AndroidGradlePluginVersion", "NewerVersionAvailable", "ChromeOsAbiSupport", "UseKtx")
@@ -35,3 +36,9 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.test.runner)
 }
+
+val copyFixtureAssets = tasks.register<Copy>("copyFixtureAssets") {
+    from("../../testdata/archives") { include("rar*.rar", "expected.json") }
+    into(layout.buildDirectory.dir("fixture-assets"))
+}
+tasks.configureEach { if (name.endsWith("AndroidTestAssets")) dependsOn(copyFixtureAssets) }
