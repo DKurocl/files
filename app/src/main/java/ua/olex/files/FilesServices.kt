@@ -24,8 +24,13 @@ class FilesServices(
     val ops: OpsController,
     /** Where archives unpack what cannot stream, and where files opened from inside an archive are put. */
     val tempDir: File = File(System.getProperty("java.io.tmpdir") ?: "/tmp", "files-temp"),
+    /** What the screens and operations list and write through: [fs], plus Android/data and Android/obb through Shizuku when it is ready. */
+    val browseFs: ua.olex.files.fs.FileSystem = fs,
+    val shizuku: ua.olex.files.fs.shizuku.ShizukuGateway = ua.olex.files.fs.shizuku.FixedShizuku(),
+    /** Which folders need Shizuku (Android/data and Android/obb); tests point it at a temporary folder. */
+    val isAppDataPath: (String) -> Boolean = ua.olex.files.fs.RoutingFileSystem.Companion::isAppDataPath,
 ) {
-    val archives: ArchiveOps by lazy { ArchiveOps(ops, center, broker, fs, tempDir) }
+    val archives: ArchiveOps by lazy { ArchiveOps(ops, center, broker, browseFs, tempDir) }
     fun fileOf(entry: FileEntry): File = fs.toFile(entry.path)
 }
 
@@ -37,14 +42,16 @@ fun rememberFilesServices(): FilesServices {
 
 fun createFilesServices(context: Context): FilesServices {
     val fs = LocalFileSystem(File("/"))
+    val shizuku = ua.olex.files.fs.shizuku.ShizukuHost(context)
+    val routed = ua.olex.files.fs.RoutingFileSystem(fs, ua.olex.files.fs.shizuku.ShizukuFileSystem({ shizuku.service }))
     val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default)
-    val center = ua.olex.files.ops.OperationCenter(ua.olex.files.ops.OperationEngine(fs, scope))
+    val center = ua.olex.files.ops.OperationCenter(ua.olex.files.ops.OperationEngine(routed, scope))
     val broker = ConflictBroker()
-    val trash = ua.olex.files.ops.Trash(fs, { volumes(context).map { it.path } })
+    val trash = ua.olex.files.ops.Trash(routed, { volumes(context).map { it.path } })
     return FilesServices(
         fs = fs, prefs = FilesPrefs(context), thumbnails = Thumbnails(context, { fs.toFile(it.path) }),
         volumes = { volumes(context) }, shortcuts = ::shortcuts, recent = { recentFiles(context) },
         launcher = SystemLauncher(context), hasAccess = { Environment.isExternalStorageManager() },
-        center = center, broker = broker, ops = OpsController(context, center, broker, trash, scope), tempDir = File(context.cacheDir, "archives"),
+        center = center, broker = broker, ops = OpsController(context, center, broker, trash, scope), tempDir = File(context.cacheDir, "archives"), browseFs = routed, shizuku = shizuku,
     )
 }

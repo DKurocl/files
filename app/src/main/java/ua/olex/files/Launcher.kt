@@ -17,6 +17,10 @@ interface Launcher {
     fun openWith(file: File)
     fun share(files: List<File>)
     fun openAccessSettings()
+    /** Opens the Shizuku app (to start it or to allow Files). */
+    fun openShizuku() {}
+    /** Opens a web page, for installing Shizuku. */
+    fun openUrl(url: String) {}
 }
 
 fun mimeOf(name: String): String = MimeTypeMap.getSingleton().getMimeTypeFromExtension(Paths.extension(name)) ?: "application/octet-stream"
@@ -40,6 +44,13 @@ class SystemLauncher(private val context: Context) : Launcher {
         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         start(Intent.createChooser(send, null))
     }
+
+    override fun openShizuku() {
+        val launch = context.packageManager.getLaunchIntentForPackage(ua.olex.files.fs.shizuku.ShizukuHost.PACKAGE) ?: return
+        start(launch)
+    }
+
+    override fun openUrl(url: String) { start(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
 
     override fun openAccessSettings() {
         start(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}")))

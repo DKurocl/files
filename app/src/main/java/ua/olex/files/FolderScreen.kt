@@ -87,6 +87,8 @@ fun FolderScreen(
     listState: LazyListState, gridState: LazyGridState, operations: (@Composable () -> Unit)?,
     onOpen: (FileEntry) -> Unit, onToggle: (String) -> Unit, onBack: () -> Unit, onNavigate: (String) -> Unit,
     onGrid: () -> Unit, onOptions: () -> Unit, onSelectAll: () -> Unit, onInvert: () -> Unit, onAction: (FolderAction) -> Unit, onRetry: () -> Unit,
+    /** Set when this folder is Android/data or Android/obb and Shizuku is not ready: one row says what to do. */
+    appData: AppDataNotice? = null, onAppData: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -123,6 +125,7 @@ fun FolderScreen(
         state.notice?.let { NoticeBanner(it, onDismiss = { onAction(FolderAction.DismissNotice) }) }
         when {
             state.loading && state.entries.isEmpty() -> Unit
+            state.error != null && appData != null -> FamilyRow(RowPlace.Alone, appData.title, appData.summary, leading = { ua.olex.family.EntryIcon(Glyph.LOCK) }, onClick = if (appData.action != null) onAppData else null)
             state.error != null -> {
                 val (heading, line) = when (state.error) {
                     FsError.PermissionDenied -> "Cannot open this folder" to "Android keeps this folder private, so Files has no access to it."

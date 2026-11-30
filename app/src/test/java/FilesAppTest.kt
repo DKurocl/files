@@ -40,7 +40,9 @@ class FilesAppTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private class FakeLauncher : Launcher {
-        val opened = mutableListOf<File>(); val shared = mutableListOf<List<File>>(); var settings = 0
+        val opened = mutableListOf<File>(); val shared = mutableListOf<List<File>>(); var settings = 0; var shizukuOpened = 0; val urls = mutableListOf<String>()
+        override fun openShizuku() { shizukuOpened++ }
+        override fun openUrl(url: String) { urls += url }
         override fun openWith(file: File) { opened += file }
         override fun share(files: List<File>) { shared += files }
         override fun openAccessSettings() { settings++ }
@@ -63,16 +65,22 @@ class FilesAppTest {
 
     @After fun tearDown() { root.deleteRecursively() }
 
+    private var shizuku: ua.olex.files.fs.shizuku.FixedShizuku? = null
+
     private fun show() {
         val context = RuntimeEnvironment.getApplication()
         val fs = LocalFileSystem(File("/"))
+        val isAppData = { p: String -> p.startsWith(File(root, "Android/data").path) }
+        val gateway = shizuku ?: ua.olex.files.fs.shizuku.FixedShizuku()
+        val browse = ua.olex.files.fs.RoutingFileSystem(fs, ua.olex.files.fs.shizuku.ShizukuFileSystem({ gateway.service }), isAppData)
         val volume = Volume("Internal storage", root.path, false)
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
         val center = ua.olex.files.ops.OperationCenter(ua.olex.files.ops.OperationEngine(fs, scope))
         val broker = ConflictBroker()
         val ops = OpsController(center, broker, ua.olex.files.ops.Trash(fs, { listOf(root.path) }), scope, Dispatchers.Unconfined, {})
-        val services = FilesServices(fs, FilesPrefs(context), Thumbnails(context, { fs.toFile(it.path) }), { listOf(volume) }, { emptyList() }, { emptyList<FileEntry>() }, launcher, { access }, center, broker, ops)
-        val vm = BrowseViewModel(fs, services.prefs, { setOf(root.path) }, Dispatchers.Unconfined)
+        val services = FilesServices(fs, FilesPrefs(context), Thumbnails(context, { fs.toFile(it.path) }), { listOf(volume) }, { emptyList() }, { emptyList<FileEntry>() }, launcher, { access }, center, broker, ops,
+            browseFs = browse, shizuku = gateway, isAppDataPath = isAppData)
+        val vm = BrowseViewModel(browse, services.prefs, { setOf(root.path) }, Dispatchers.Unconfined)
         rule.setContent { androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalInline provides true) { FamilyTheme { FilesApp(services, vm) } } }
     }
 
@@ -343,6 +351,39 @@ class FilesAppTest {
         assertTrue(looksLikeArchive("a.ZIP")); assertTrue(looksLikeArchive("b.tar.gz")); assertTrue(looksLikeArchive("c.7z")); assertTrue(looksLikeArchive("d.rar"))
         assertFalse(looksLikeArchive("notes.txt")); assertFalse(looksLikeArchive("app.apk"))
         assertEquals("Photos", archiveStem("Photos.tar.gz")); assertEquals("a.b", archiveStem("a.b.zip")); assertEquals("x", archiveStem("x"))
+    }
+
+    private fun appDataFolder(): File = File(root, "Android/data/com.example.app").also { it.mkdirs(); File(it, "save.dat").writeText("game") }
+
+    @Test fun androidDataWithoutShizukuShowsOneRowThatSaysWhatToDo() {
+        appDataFolder()
+        for ((state, title) in listOf(ua.olex.files.fs.shizuku.ShizukuState.Missing to "Shizuku is needed for this folder", ua.olex.files.fs.shizuku.ShizukuState.NotRunning to "Shizuku is not running")) {
+            shizuku = ua.olex.files.fs.shizuku.FixedShizuku(state)
+            show(); openStorage()
+            rule.onNodeWithText("Android").performClick(); rule.waitForIdle()
+            rule.onNodeWithText("data").performClick(); rule.waitForIdle()
+            rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount(title) > 0 }
+            rule.onNodeWithText(title).performClick()
+            if (state == ua.olex.files.fs.shizuku.ShizukuState.Missing) assertEquals(listOf("https://shizuku.rikka.app/download/"), launcher.urls) else assertEquals(1, launcher.shizukuOpened)
+            rule.activityRule.scenario.recreate()
+        }
+    }
+
+    @Test fun whenShizukuBecomesReadyTheFolderOpensWithoutLeavingThePage() {
+        appDataFolder()
+        val service = ua.olex.files.fs.shizuku.FileUserService(LocalFileSystem(File("/")))
+        shizuku = ua.olex.files.fs.shizuku.FixedShizuku(ua.olex.files.fs.shizuku.ShizukuState.NeedsPermission)
+        show(); openStorage()
+        rule.onNodeWithText("Android").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("data").performClick(); rule.waitForIdle()
+        rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("Allow Files in Shizuku") > 0 }
+        rule.onNodeWithText("Allow Files in Shizuku").performClick()
+        assertEquals(1, shizuku!!.permissionRequests)
+        shizuku!!.service = service
+        shizuku!!.set(ua.olex.files.fs.shizuku.ShizukuState.Ready)
+        rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("com.example.app") > 0 }
+        rule.onNodeWithText("com.example.app").performClick(); rule.waitForIdle()
+        rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("save.dat") > 0 }
     }
 
     private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextCount(text: String) =

@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
+import ua.olex.files.fs.FsError
+import ua.olex.files.fs.shizuku.ShizukuState
 import ua.olex.files.model.Conflicts
 import ua.olex.files.ops.OpState
 import ua.olex.files.ops.OperationCenter
@@ -113,6 +115,10 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
             }
         }
         val trashItems by produceState(emptyList<TrashItem>(), trashTick, trashOpen) { if (trashOpen) value = withContext(Dispatchers.IO) { services.ops.trash.items() } }
+        val shizukuState by services.shizuku.state.collectAsState()
+        LifecycleResumeEffect(Unit) { services.shizuku.refresh(); onPauseOrDispose { } }
+        LaunchedEffect(shizukuState) { if (shizukuState == ShizukuState.Ready && state.error == FsError.PermissionDenied) vm.refresh() }
+        val appDataNotice = if (state.error == FsError.PermissionDenied && state.path?.let(services.isAppDataPath) == true) AppDataNotice.of(shizukuState) else null
         val askNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
         fun beforeOperation() {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -161,12 +167,12 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                 when {
                     r.startsWith("preview:") -> {
                         val path = r.removePrefix("preview:")
-                        val entry = services.fs.stat(path) ?: FileEntry(path, false)
+                        val entry = services.browseFs.stat(path) ?: FileEntry(path, false)
                         PreviewScreen(entry, services.fileOf(entry), { services.launcher.openWith(services.fileOf(entry)) }, { services.launcher.share(listOf(services.fileOf(entry))) }, { preview = null })
                     }
                     r.startsWith("properties:") -> {
                         val path = r.removePrefix("properties:")
-                        PropertiesScreen(services.fs.stat(path) ?: FileEntry(path, false), services.fs) { properties = null }
+                        PropertiesScreen(services.browseFs.stat(path) ?: FileEntry(path, false), services.browseFs) { properties = null }
                     }
                     r == "batch" -> {
                         val picked = selectedEntries().map { it.name }
@@ -202,7 +208,14 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                         FolderScreen(state, labels, services.thumbnails, listStates.getOrPut(path) { LazyListState() }, gridStates.getOrPut(path) { LazyGridState() }, if (operations.isEmpty()) null else ({ OperationsCard(operations) { op -> services.center.dismiss(op) } }),
                             onOpen = { e -> if (e.isDirectory) vm.open(e.path) else if (looksLikeArchive(e.name)) archive = e.path else preview = e.path }, onToggle = vm::toggle, onBack = { vm.up() }, onNavigate = vm::open,
                             onGrid = { vm.setGrid(!state.grid) }, onOptions = { options = true }, onSelectAll = vm::selectAll, onInvert = vm::invertSelection,
-                            onAction = ::act, onRetry = vm::refresh)
+                            onAction = ::act, onRetry = vm::refresh, appData = appDataNotice, onAppData = {
+                                when (appDataNotice?.action) {
+                                    ShizukuAction.Install -> services.launcher.openUrl(SHIZUKU_URL)
+                                    ShizukuAction.OpenApp -> services.launcher.openShizuku()
+                                    ShizukuAction.Allow -> services.shizuku.requestPermission()
+                                    null -> Unit
+                                }
+                            })
                     }
                 }
             }
@@ -222,7 +235,7 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                         dialog = null; vm.clearSelection(); beforeOperation()
                         val dir = state.path
                         if (dir != null) scope.launch(Dispatchers.IO) {
-                            val taken = runCatching { services.fs.list(dir).map { it.name }.toSet() }.getOrDefault(emptySet())
+                            val taken = runCatching { services.browseFs.list(dir).map { it.name }.toSet() }.getOrDefault(emptySet())
                             val file = Conflicts.uniqueName(name.trim() + "." + format.extension, taken)
                             services.archives.compress(d.paths, services.fs.toFile(Paths.join(dir, file)), format, password?.toCharArray())
                         }
@@ -239,7 +252,7 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                         val only = browser?.selected; val base = if (only != null) ready?.folder.orEmpty() else ""
                         scope.launch(Dispatchers.IO) {
                             val parent = Paths.parent(file.path) ?: "/"
-                            val target = if (intoNewFolder) Paths.join(parent, Conflicts.uniqueName(archiveStem(file.name), runCatching { services.fs.list(parent).map { it.name }.toSet() }.getOrDefault(emptySet()))) else parent
+                            val target = if (intoNewFolder) Paths.join(parent, Conflicts.uniqueName(archiveStem(file.name), runCatching { services.browseFs.list(parent).map { it.name }.toSet() }.getOrDefault(emptySet()))) else parent
                             services.archives.extract(file, browser?.password, only, base, target)
                             browser?.clearSelection()
                         }

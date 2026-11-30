@@ -8,6 +8,7 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    buildFeatures { aidl = true }
     testFixtures { enable = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
@@ -21,7 +22,11 @@ android {
 
 dependencies {
     api(project(":core:model"))
+    api(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
+    api(libs.coroutines.android)
     testFixturesApi(libs.junit)
     testFixturesApi(project(":core:model"))
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
 }

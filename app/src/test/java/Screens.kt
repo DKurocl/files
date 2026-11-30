@@ -7,6 +7,7 @@ import androidx.compose.ui.unit.dp
 import ua.olex.files.archive.ArchiveEntry
 import ua.olex.files.archive.ArchiveFormat
 import ua.olex.files.fs.LocalFileSystem
+import ua.olex.files.fs.shizuku.ShizukuState
 import ua.olex.files.ops.Conflict
 import ua.olex.files.ops.OpState
 import ua.olex.files.ops.Problem
@@ -47,8 +48,8 @@ object Screens {
     )
 
     @Composable
-    private fun folder(state: BrowseState) {
-        FolderScreen(state, volumes, null, remember { LazyListState() }, remember { LazyGridState() }, null, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+    private fun folder(state: BrowseState, appData: AppDataNotice? = null) {
+        FolderScreen(state, volumes, null, remember { LazyListState() }, remember { LazyGridState() }, null, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, appData)
     }
 
     private fun centred(content: @Composable () -> Unit): @Composable () -> Unit = {
@@ -117,6 +118,9 @@ object Screens {
         "dialog-password-wrong" to centred { PasswordDialog(true, {}, {}) },
         "dialog-extract" to centred { ExtractDialog("Photos.tar.gz", "everything", {}, {}) },
         "dialog-compress" to centred { CompressDialog("Holiday", { _, _, _ -> }, {}) },
+        "appdata-missing" to { folder(base.copy(raw = emptyList(), entries = emptyList(), error = FsError.PermissionDenied, path = "/storage/emulated/0/Android/data"), AppDataNotice.of(ShizukuState.Missing)) },
+        "appdata-not-running" to { folder(base.copy(raw = emptyList(), entries = emptyList(), error = FsError.PermissionDenied, path = "/storage/emulated/0/Android/data"), AppDataNotice.of(ShizukuState.NotRunning)) },
+        "appdata-permission" to { folder(base.copy(raw = emptyList(), entries = emptyList(), error = FsError.PermissionDenied, path = "/storage/emulated/0/Android/obb"), AppDataNotice.of(ShizukuState.NeedsPermission)) },
         "options" to { OptionsPage(false, false, SortOrder(), true, {}, {}, {}, {}, {}) },
         "preview-text" to { PreviewScreen(f("notes.txt", 2100), cache("notes.txt", "Shopping\n- bread\n- milk\n\nКупити хліб і молоко.\n日本語のメモ\n"), {}, {}, {}) },
         "preview-none" to { PreviewScreen(f("clip.mp4", 220_000_000), File("/nonexistent/clip.mp4"), {}, {}, {}) },
