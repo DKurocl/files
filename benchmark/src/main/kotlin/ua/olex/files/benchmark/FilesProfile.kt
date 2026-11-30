@@ -60,12 +60,11 @@ class FilesProfile {
             pressHome()
             startActivityAndWait()
             homeShown()
-            // Browse: into the first storage, then a folder, and back out.
-            device.clickWhenStable(By.textContains("storage"))
-            check(device.wait(Until.hasObject(By.text("Download")), 8_000)) { "The storage did not open" }
-            device.clickWhenStable(By.text("Download"))
-            device.waitForIdle()
-            device.pressBack(); device.waitForIdle(); device.pressBack()
+            // Browse: into the first storage (the row that says how much is free), a folder if there is one, and back out.
+            device.clickWhenStable(By.textContains("free of"))
+            check(device.wait(Until.hasObject(By.desc("Back")), 8_000)) { "The storage did not open" }
+            if (device.hasObject(By.text("Download"))) { device.clickWhenStable(By.text("Download")); device.waitForIdle(); device.pressBack(); device.waitForIdle() }
+            device.pressBack()
             homeShown()
             // Search, Storage (the scan can take a while on a big phone), Apps, and home again.
             device.tab("Search"); check(device.wait(Until.hasObject(By.text("Search everything on the phone")), 8_000)) { "Search did not open" }
