@@ -59,7 +59,7 @@ class OperationsInstrumentedTest {
         }
     }
 
-    @Test fun fiveHundredSmallFilesCopyWithSameContent() = runBlocking {
+    @Test fun fiveHundredSmallFilesCopyWithSameContent() = runBlocking<Unit> {
         val src = dir("small-src"); val dst = dir("small-dst")
         val rnd = Random(1)
         for (i in 0 until 500) File(src, "d${i % 10}/f$i.bin").also { it.parentFile!!.mkdirs() }.writeBytes(ByteArray(1_000 + rnd.nextInt(20_000)).also(rnd::nextBytes))
@@ -76,7 +76,7 @@ class OperationsInstrumentedTest {
         android.util.Log.i("FilesM3", "FILES_500_COPY_MS $ms")
     }
 
-    @Test fun oneGigabyteCopyPausesAndResumesAndEndsIdentical() = runBlocking {
+    @Test fun oneGigabyteCopyPausesAndResumesAndEndsIdentical() = runBlocking<Unit> {
         val src = File(dir("big-src"), "big.bin"); val dst = dir("big-dst")
         bigFile(src, 1L shl 30)
         val started = System.nanoTime()
@@ -101,7 +101,7 @@ class OperationsInstrumentedTest {
         android.util.Log.i("FilesM3", "GB_COPY_PAUSE_RESUME_MS $ms PAUSED_AT_BYTES $frozen")
     }
 
-    @Test fun cancelLeavesNoPartialFile() = runBlocking {
+    @Test fun cancelLeavesNoPartialFile() = runBlocking<Unit> {
         val src = File(dir("cancel-src"), "big.bin"); val dst = dir("cancel-dst")
         bigFile(src, 1L shl 30)
         val op = engine.copy(listOf(src.path), dst.path, keepBoth)
@@ -113,7 +113,7 @@ class OperationsInstrumentedTest {
         assertTrue(src.exists())
     }
 
-    @Test fun keepBothNamesTheNewFileWithANumber() = runBlocking {
+    @Test fun keepBothNamesTheNewFileWithANumber() = runBlocking<Unit> {
         val src = File(dir("kb-src"), "report.txt").also { it.writeText("new") }
         val dst = dir("kb-dst"); File(dst, "report.txt").writeText("old")
         val p = withTimeout(30_000) { engine.copy(listOf(src.path), dst.path, keepBoth).await() }
@@ -123,7 +123,7 @@ class OperationsInstrumentedTest {
         assertEquals(setOf("report.txt", "report (2).txt"), dst.list()!!.toSet())
     }
 
-    @Test fun theServiceRunsDuringAnOperationAndIsGoneFiveSecondsAfter() = runBlocking {
+    @Test fun theServiceRunsDuringAnOperationAndIsGoneFiveSecondsAfter() = runBlocking<Unit> {
         val services = (context.applicationContext as FilesApplication).services
         val src = File(dir("svc-src"), "big.bin"); val dst = dir("svc-dst")
         bigFile(src, 1L shl 30)

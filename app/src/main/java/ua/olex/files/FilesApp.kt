@@ -65,6 +65,7 @@ private sealed interface FolderDialog {
 }
 
 /** How many operations have finished: the folder reloads when it grows, so a paste shows up without a pull to refresh. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 private fun finishedCount(center: OperationCenter): Flow<Int> = center.operations.flatMapLatest { list ->
     if (list.isEmpty()) flowOf(0) else combine(list.map { it.progress }) { all -> all.count { it.finished } }
 }
