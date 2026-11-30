@@ -3,10 +3,15 @@ package ua.olex.files
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import java.io.File
@@ -67,7 +72,7 @@ class FilesAppTest {
         val ops = OpsController(center, broker, ua.olex.files.ops.Trash(fs, { listOf(root.path) }), scope, Dispatchers.Unconfined, {})
         val services = FilesServices(fs, FilesPrefs(context), Thumbnails(context, { fs.toFile(it.path) }), { listOf(volume) }, { emptyList() }, { emptyList<FileEntry>() }, launcher, { access }, center, broker, ops)
         val vm = BrowseViewModel(fs, services.prefs, { setOf(root.path) }, Dispatchers.Unconfined)
-        rule.setContent { FamilyTheme { FilesApp(services, vm) } }
+        rule.setContent { androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalInline provides true) { FamilyTheme { FilesApp(services, vm) } } }
     }
 
     private fun back() { rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }; rule.waitForIdle() }
@@ -92,7 +97,7 @@ class FilesAppTest {
 
     @Test fun backWalksUpAndEndsOnHome() {
         show()
-        rule.onNodeWithText("Internal storage").performClick(); rule.waitForIdle()
+        openStorage()
         rule.onNodeWithText("Photos").performClick(); rule.waitForIdle()
         rule.onNodeWithText("b2.txt").assertIsDisplayed()
         back()
@@ -103,7 +108,7 @@ class FilesAppTest {
 
     @Test fun hiddenFilesStayHiddenUntilTheOptionIsOn() {
         show()
-        rule.onNodeWithText("Internal storage").performClick(); rule.waitForIdle()
+        openStorage()
         rule.onNodeWithText("Photos").performClick(); rule.waitForIdle()
         assertTrue(rule.onAllNodesWithTextCount(".secret") == 0)
         rule.onNodeWithContentDescription("More options").performClick(); rule.waitForIdle()
@@ -114,7 +119,7 @@ class FilesAppTest {
 
     @Test fun longPressSelectsThenTapsExtendAndBackClears() {
         show()
-        rule.onNodeWithText("Internal storage").performClick(); rule.waitForIdle()
+        openStorage()
         rule.onNodeWithText("Notes.txt").performTouchInput { longClick() }; rule.waitForIdle()
         rule.onNodeWithText("1 selected").assertIsDisplayed()
         rule.onNodeWithText("data.bin").performClick(); rule.waitForIdle()
@@ -126,24 +131,24 @@ class FilesAppTest {
 
     @Test fun sharingTheSelectionHandsTheRealFilesToTheSystem() {
         show()
-        rule.onNodeWithText("Internal storage").performClick(); rule.waitForIdle()
+        openStorage()
         rule.onNodeWithText("Notes.txt").performTouchInput { longClick() }; rule.waitForIdle()
         rule.onNodeWithText("data.bin").performClick(); rule.waitForIdle()
-        rule.onNodeWithContentDescription("Share").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Share").performClick(); rule.waitForIdle()
         assertEquals(1, launcher.shared.size)
         assertEquals(setOf(File(root, "Notes.txt").path, File(root, "data.bin").path), launcher.shared.single().map { it.path }.toSet())
     }
 
     @Test fun aSelectionWithAFolderCannotBeShared() {
         show()
-        rule.onNodeWithText("Internal storage").performClick(); rule.waitForIdle()
+        openStorage()
         rule.onNodeWithText("Photos").performTouchInput { longClick() }; rule.waitForIdle()
-        assertEquals(0, rule.onAllNodesWithContentDescriptionCount("Share"))
+        rule.onNodeWithText("Share").assertIsNotEnabled()
     }
 
     @Test fun aTextFileOpensInPreviewWithItsContentAndCanBeOpenedWithAnotherApp() {
         show()
-        rule.onNodeWithText("Internal storage").performClick(); rule.waitForIdle()
+        openStorage()
         rule.onNodeWithText("Notes.txt").performClick(); rule.waitForIdle()
         rule.waitUntil(5_000) { rule.onAllNodesWithTextCount("Купити хліб") > 0 }
         rule.onNodeWithContentDescription("Open with").performClick()
@@ -154,7 +159,7 @@ class FilesAppTest {
 
     @Test fun aBinaryFileHasNoPreviewButOffersOpenWith() {
         show()
-        rule.onNodeWithText("Internal storage").performClick(); rule.waitForIdle()
+        openStorage()
         rule.onNodeWithText("data.bin").performClick(); rule.waitForIdle()
         rule.onNodeWithText("No preview for this file").assertIsDisplayed()
     }
@@ -162,9 +167,132 @@ class FilesAppTest {
     @Test fun anEmptyFolderSaysSo() {
         File(root, "Empty").mkdirs()
         show()
-        rule.onNodeWithText("Internal storage").performClick(); rule.waitForIdle()
+        openStorage()
         rule.onNodeWithText("Empty").performClick(); rule.waitForIdle()
         rule.onNodeWithText("This folder is empty").assertIsDisplayed()
+    }
+
+
+    private fun openStorage() {
+        rule.waitUntil(10_000) { rule.onAllNodesWithTextCount("Internal storage") > 0 }
+        rule.onNodeWithText("Internal storage").performClick(); rule.waitForIdle()
+    }
+    private fun select(vararg names: String) {
+        rule.onNodeWithText(names.first()).performTouchInput { longClick() }; rule.waitForIdle()
+        for (n in names.drop(1)) { rule.onNodeWithText(n).performClick(); rule.waitForIdle() }
+    }
+    private fun waitFor(what: String, check: () -> Boolean) { rule.waitUntil(10_000) { rule.waitForIdle(); check() }; assertTrue(what, check()) }
+
+    @Test fun copyThenPasteIntoAnotherFolderLeavesBothCopies() {
+        show(); openStorage()
+        select("Notes.txt")
+        rule.onNodeWithText("Copy").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Photos").performClick(); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Paste here").performClick()
+        waitFor("pasted") { File(root, "Photos/Notes.txt").exists() }
+        assertTrue(File(root, "Notes.txt").exists())
+        assertEquals("Купити хліб\nline two", File(root, "Photos/Notes.txt").readText())
+    }
+
+    @Test fun cutThenPasteMovesTheFile() {
+        show(); openStorage()
+        select("data.bin")
+        rule.onNodeWithText("Move").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Photos").performClick(); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Paste here").performClick()
+        waitFor("moved") { File(root, "Photos/data.bin").exists() }
+        assertFalse(File(root, "data.bin").exists())
+    }
+
+    @Test fun aTakenNameAsksAndKeepBothNumbersTheNewOne() {
+        File(root, "Photos/Notes.txt").writeText("old")
+        show(); openStorage()
+        select("Notes.txt")
+        rule.onNodeWithText("Copy").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Photos").performClick(); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Paste here").performClick()
+        rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("Keep both") > 0 }
+        rule.onNodeWithText("Keep both").performClick()
+        waitFor("kept both") { File(root, "Photos/Notes (2).txt").exists() }
+        assertEquals("old", File(root, "Photos/Notes.txt").readText())
+    }
+
+    @Test fun replaceOverwritesTheExistingFile() {
+        File(root, "Photos/Notes.txt").writeText("old")
+        show(); openStorage()
+        select("Notes.txt")
+        rule.onNodeWithText("Copy").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Photos").performClick(); rule.waitForIdle()
+        rule.onNodeWithContentDescription("Paste here").performClick()
+        rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("Replace") > 0 }
+        rule.onNodeWithText("Replace").performClick()
+        waitFor("replaced") { File(root, "Photos/Notes.txt").readText().startsWith("Купити") }
+    }
+
+    @Test fun trashingRemovesTheFileAndTheTrashPageCanRestoreIt() {
+        show(); openStorage()
+        select("data.bin")
+        rule.onNodeWithText("Trash").performClick()
+        waitFor("trashed") { !File(root, "data.bin").exists() }
+        rule.waitUntil(5_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("Moved 1 item to the trash.") > 0 }
+        back()
+        rule.onNodeWithText("Trash").performClick(); rule.waitForIdle()
+        rule.waitUntil(5_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("data.bin") > 0 }
+        rule.onNodeWithText("data.bin").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Restore").performClick()
+        waitFor("restored") { File(root, "data.bin").exists() }
+    }
+
+    @Test fun newFolderAppearsInTheListing() {
+        show(); openStorage()
+        rule.onNodeWithContentDescription("New").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Name").performTextInput("Receipts")
+        rule.onNodeWithText("Create").performClick(); rule.waitForIdle()
+        waitFor("created") { File(root, "Receipts").isDirectory }
+        rule.onNodeWithText("Receipts").assertIsDisplayed()
+    }
+
+    @Test fun renamingASingleItemKeepsItInTheSameFolder() {
+        show(); openStorage()
+        select("Notes.txt")
+        rule.onNodeWithText("More").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Rename").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Name").performTextReplacement("Ideas.txt")
+        rule.onNode(hasText("Rename") and hasClickAction()).performClick()
+        waitFor("renamed") { File(root, "Ideas.txt").exists() }
+        assertFalse(File(root, "Notes.txt").exists())
+    }
+
+    @Test fun deleteForeverAsksFirstThenRemovesTheFile() {
+        show(); openStorage()
+        select("data.bin")
+        rule.onNodeWithText("More").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Delete forever").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Delete forever?").assertIsDisplayed()
+        assertTrue(File(root, "data.bin").exists())
+        rule.onNodeWithText("Delete").performClick()
+        waitFor("deleted") { !File(root, "data.bin").exists() }
+    }
+
+    @Test fun severalItemsCanBeRenamedWithAPatternAfterAPreview() {
+        show(); openStorage()
+        rule.onNodeWithText("Photos").performClick(); rule.waitForIdle()
+        select("b10.txt", "b2.txt")
+        rule.onNodeWithText("More").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Rename with a pattern").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Pattern").performTextReplacement("Pic {n}")
+        rule.onNodeWithText("Pic 1.txt").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Rename").performClick()
+        waitFor("renamed") { File(root, "Photos/Pic 1.txt").exists() && File(root, "Photos/Pic 2.txt").exists() }
+    }
+
+    @Test fun propertiesShowTheSizeAndCanCalculateAChecksum() {
+        show(); openStorage()
+        select("data.bin")
+        rule.onNodeWithText("More").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("Properties").performClick(); rule.waitForIdle()
+        rule.onNodeWithText("SHA-256").performClick()
+        rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("054edec1d0211f624fed0cbca9d4f9400b0e491c43742af2c5b0abebf0c990d8") > 0 }
     }
 
     private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextCount(text: String) =

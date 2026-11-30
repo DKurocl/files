@@ -121,3 +121,22 @@ private fun ToolButtonRow(label: String, onClick: () -> Unit, primary: Boolean =
     if (primary) androidx.compose.material3.Button(onClick = onClick, modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Text(label) }
     else androidx.compose.material3.FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth(), shapes = androidx.compose.material3.ButtonDefaults.shapes()) { Text(label) }
 }
+
+/** The less common things to do with a selection. */
+@Composable
+fun MoreDialog(single: Boolean, onRename: () -> Unit, onRenameMany: () -> Unit, onProperties: () -> Unit, onSelectAll: () -> Unit, onDeleteForever: () -> Unit, onDismiss: () -> Unit) {
+    val rows = buildList<Triple<String, ua.olex.family.Glyph, () -> Unit>> {
+        if (single) { add(Triple("Rename", ua.olex.family.Glyph.EDIT, onRename)); add(Triple("Properties", ua.olex.family.Glyph.INFO, onProperties)) }
+        else add(Triple("Rename with a pattern", ua.olex.family.Glyph.EDIT, onRenameMany))
+        add(Triple("Select all", ua.olex.family.Glyph.SELECT_ALL, onSelectAll))
+        add(Triple("Delete forever", ua.olex.family.Glyph.DELETE, onDeleteForever))
+    }
+    FamilyDialog(onDismiss) {
+        DialogTitle("More")
+        Column(verticalArrangement = Arrangement.spacedBy(ua.olex.family.ROW_GAP_DP.dp)) {
+            rows.forEachIndexed { i, (label, glyph, action) ->
+                ua.olex.family.FamilyRow(ua.olex.family.RowPlace(i == 0, i == rows.lastIndex), label, null, danger = label == "Delete forever", leading = { ua.olex.family.EntryIcon(glyph) }, onClick = action)
+            }
+        }
+    }
+}

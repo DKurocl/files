@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ua.olex.family.EmptyState
+import ua.olex.family.FamilyFab
+import ua.olex.family.rememberFabState
 import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
 import ua.olex.family.HeaderAction
@@ -75,13 +77,16 @@ fun Breadcrumb(path: String, volumes: Map<String, String>, onOpen: (String) -> U
 
 private fun Modifier.wrapContentCenter() = this.then(Modifier.padding(vertical = 12.dp))
 
+/** What the folder screen asks of its owner-facing logic: the selection bar, the FAB and the notice. */
+enum class FolderAction { Copy, Move, Trash, Share, More, Paste, New, CancelClip, DismissNotice }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun FolderScreen(
     state: BrowseState, volumes: Map<String, String>, thumbnails: Thumbnails?,
-    listState: LazyListState, gridState: LazyGridState,
+    listState: LazyListState, gridState: LazyGridState, operations: (@Composable () -> Unit)?,
     onOpen: (FileEntry) -> Unit, onToggle: (String) -> Unit, onBack: () -> Unit, onNavigate: (String) -> Unit,
-    onGrid: () -> Unit, onOptions: () -> Unit, onSelectAll: () -> Unit, onInvert: () -> Unit, onShare: () -> Unit, onRetry: () -> Unit,
+    onGrid: () -> Unit, onOptions: () -> Unit, onSelectAll: () -> Unit, onInvert: () -> Unit, onAction: (FolderAction) -> Unit, onRetry: () -> Unit,
 ) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
@@ -91,18 +96,31 @@ fun FolderScreen(
         selecting -> "${state.selection.size} selected"
         else -> breadcrumbOf(path, volumes).last().first
     }
+    val fab = rememberFabState()
     PageScaffold(title, onBack, scroll = false,
         actions = {
             if (selecting) {
                 HeaderAction(Glyph.SELECT_ALL, "Select all", onSelectAll)
                 HeaderAction(Glyph.FLIP_TO_BACK, "Invert selection", onInvert)
-                if (state.entries.filter { it.path in state.selection }.none { it.isDirectory }) HeaderAction(Glyph.SHARE, "Share", onShare)
             } else HeaderAction(if (state.grid) Glyph.VIEW_LIST else Glyph.GRID_VIEW, if (state.grid) "Show as list" else "Show as grid", onGrid)
-        }, overflow = if (selecting) null else onOptions) {
+        }, overflow = if (selecting) null else onOptions, fab = fab,
+        bottomBar = {
+            if (selecting) SelectionBar(state.entries.filter { it.path in state.selection }.none { it.isDirectory }, { onAction(FolderAction.Copy) }, { onAction(FolderAction.Move) }, { onAction(FolderAction.Trash) }, { onAction(FolderAction.Share) }, { onAction(FolderAction.More) })
+        },
+        floatingActionButton = {
+            when {
+                selecting -> Unit
+                state.clip != null -> FamilyFab("Paste here", Glyph.CONTENT_PASTE, fab, { onAction(FolderAction.Paste) })
+                else -> FamilyFab("New", Glyph.ADD, fab, { onAction(FolderAction.New) })
+            }
+        }) {
         Breadcrumb(path, volumes, onNavigate) { full ->
             context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Path", full))
             haptics.confirm()
         }
+        operations?.invoke()
+        state.clip?.let { clip -> ClipBanner(clip, onCancel = { onAction(FolderAction.CancelClip) }) }
+        state.notice?.let { NoticeBanner(it, onDismiss = { onAction(FolderAction.DismissNotice) }) }
         when {
             state.loading && state.entries.isEmpty() -> Unit
             state.error != null -> {
@@ -138,6 +156,29 @@ private fun FileTile(e: FileEntry, thumbnails: Thumbnails?, selected: Boolean, o
         Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FileIcon(e, thumbnails, size = 96.dp)
             Text(e.name, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/** What is waiting to be pasted, and a way to drop it. */
+@Composable
+fun ClipBanner(clip: Clip, onCancel: () -> Unit) {
+    val n = clip.paths.size
+    Surface(shape = RoundedCornerShape(UiTokens.outerCorner), color = MaterialTheme.colorScheme.secondaryContainer) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("${if (clip.move) "Moving" else "Copying"} $n item${if (n == 1) "" else "s"}. Open the target folder and paste.", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            androidx.compose.material3.TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("Clear") }
+        }
+    }
+}
+
+/** One line about what just happened or failed. */
+@Composable
+fun NoticeBanner(text: String, onDismiss: () -> Unit) {
+    Surface(shape = RoundedCornerShape(UiTokens.outerCorner), color = Surfaces.card) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            androidx.compose.material3.TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("OK") }
         }
     }
 }

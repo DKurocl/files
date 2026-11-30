@@ -46,7 +46,7 @@ class GalleryTest {
             val (screen, variant) = state
             val (_, dark, scale) = variants[variant]
             val density = androidx.compose.ui.platform.LocalDensity.current
-            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, scale)) {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, scale), ua.olex.family.LocalInline provides true) {
                 FamilyTheme(dark = dark) { Surface(Modifier.fillMaxSize(), color = Surfaces.page) { Screens.all[screen].second() } }
             }
         }

@@ -20,7 +20,7 @@ data class HomeData(val volumes: List<Volume>, val shortcuts: List<Pair<String, 
 }
 
 @Composable
-fun HomeScreen(data: HomeData, bookmarks: List<String>, thumbnails: Thumbnails?, onFolder: (String) -> Unit, onFile: (FileEntry) -> Unit, onUnpin: (String) -> Unit) {
+fun HomeScreen(data: HomeData, bookmarks: List<String>, thumbnails: Thumbnails?, onFolder: (String) -> Unit, onFile: (FileEntry) -> Unit, onUnpin: (String) -> Unit, onTrash: () -> Unit) {
     val context = LocalContext.current
     PageScaffold("Files", onBack = null) {
         if (data.volumes.isEmpty() && data.recent.isEmpty()) {
@@ -40,5 +40,8 @@ fun HomeScreen(data: HomeData, bookmarks: List<String>, thumbnails: Thumbnails?,
         FamilyGroup("Recent", data.recent.take(12).map { e -> { place ->
             FamilyRow(place, e.name, summaryOf(context, e), leading = { FileIcon(e, thumbnails) }, onClick = { onFile(e) })
         } })
+        FamilyGroup(null, listOf { place ->
+            FamilyRow(place, "Trash", "Deleted files stay for 30 days", leading = { EntryIcon(Glyph.DELETE) }, onClick = onTrash)
+        })
     }
 }

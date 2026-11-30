@@ -13,6 +13,9 @@ class OperationCenter(val engine: OperationEngine) {
 
     val active: List<Operation> get() = _operations.value.filter { !it.progress.value.finished }
 
+    /** Forgets one operation the owner has seen the result of. */
+    fun dismiss(op: Operation) { _operations.update { it - op } }
+
     /** Forgets operations that are over (the owner has seen the result). */
     fun dismissFinished() { _operations.update { list -> list.filter { !it.progress.value.finished } } }
 

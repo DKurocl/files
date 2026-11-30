@@ -1,5 +1,15 @@
 package ua.olex.files
 
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import ua.olex.files.fs.LocalFileSystem
+import ua.olex.files.ops.Conflict
+import ua.olex.files.ops.OpState
+import ua.olex.files.ops.Problem
+import ua.olex.files.ops.Progress
+import ua.olex.files.ops.TrashItem
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
@@ -36,13 +46,26 @@ object Screens {
 
     @Composable
     private fun folder(state: BrowseState) {
-        FolderScreen(state, volumes, null, remember { LazyListState() }, remember { LazyGridState() }, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        FolderScreen(state, volumes, null, remember { LazyListState() }, remember { LazyGridState() }, null, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
     }
+
+    private fun centred(content: @Composable () -> Unit): @Composable () -> Unit = {
+        androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
+    }
+
+    private val running = Progress(OpState.Running, 412_000_000, 1_200_000_000, 3, 9, "Holiday 004.mp4", 38_000_000, 21)
+    private val problems = Progress(OpState.Done, 5_000_000, 5_000_000, 7, 9, "", 0, null, problems = listOf(Problem("/storage/emulated/0/Download/Locked.pdf", "Permission denied"), Problem("/storage/emulated/0/Download/Broken.zip", "Input/output error")))
+    private val trashed = listOf(
+        TrashItem("a1", "/storage/emulated/0/Download/Report final.pdf", now - 2 * 3_600_000L, 1_240_000, false, "/storage/emulated/0"),
+        TrashItem("a2", "/storage/emulated/0/DCIM/Camera/Holiday 001.jpg", now - 3 * DAY, 3_400_000, false, "/storage/emulated/0"),
+        TrashItem("a3", "/storage/emulated/0/Documents/Old projects", now - 20 * DAY, 0, true, "/storage/emulated/0"),
+    )
+    private val photo = f("Holiday 001.jpg", 3_400_000)
 
     private fun cache(name: String, text: String): File = File(Files.createTempDirectory("files-gallery").toFile(), name).also { it.writeText(text) }
 
     val all: List<Pair<String, @Composable () -> Unit>> = listOf(
-        "home" to { HomeScreen(homeData, listOf("/storage/emulated/0/Documents/Work"), null, {}, {}, {}) },
+        "home" to { HomeScreen(homeData, listOf("/storage/emulated/0/Documents/Work"), null, {}, {}, {}, {}) },
         "access" to { PageScaffoldForGate() },
         "folder-list" to { folder(base) },
         "folder-grid" to { folder(base.copy(grid = true)) },
@@ -51,10 +74,36 @@ object Screens {
         "folder-hidden-only" to { folder(base.copy(raw = listOf(f(".nomedia", 0)), entries = emptyList())) },
         "folder-denied" to { folder(base.copy(raw = emptyList(), entries = emptyList(), error = FsError.PermissionDenied, path = "/storage/emulated/0/Android/data")) },
         "folder-deep" to { folder(base.copy(path = "/storage/emulated/0/Pictures/Screenshots/2026/November/Holiday in the mountains")) },
+        "folder-clip" to { folder(base.copy(clip = Clip(listOf(entries[3].path, entries[4].path), false))) },
+        "folder-move-clip" to { folder(base.copy(clip = Clip(listOf(entries[3].path), true), notice = "Moved 2 items to the trash.")) },
+        "folder-ops-running" to { FolderWithOps(base, listOf(OpRow("Copying 9 items", running, false))) },
+        "folder-ops-paused" to { FolderWithOps(base, listOf(OpRow("Moving 9 items", running.copy(state = OpState.Paused), true))) },
+        "folder-ops-problems" to { FolderWithOps(base, listOf(OpRow("Copying 9 items", problems, false))) },
+        "dialog-new" to centred { NewItemDialog({ _, _ -> }, {}) },
+        "dialog-rename" to centred { NameDialog("Rename", "Holiday 001.jpg", "Rename", {}, {}, selectStem = true) },
+        "dialog-conflict" to centred { ConflictDialog(Conflict(f("Holiday 001.jpg", 3_400_000, 1), f("Holiday 001.jpg", 2_900_000, 40)), {}) },
+        "dialog-more-one" to centred { MoreDialog(true, {}, {}, {}, {}, {}, {}) },
+        "dialog-more-many" to centred { MoreDialog(false, {}, {}, {}, {}, {}, {}) },
+        "dialog-delete" to centred { ConfirmDialog("Delete forever?", "2 items will be removed for good. This cannot be undone.", "Delete", {}, {}, danger = true) },
+        "trash" to { TrashScreen(trashed, null, null, {}, {}, {}, {}, {}) },
+        "trash-empty" to { TrashScreen(emptyList(), null, null, {}, {}, {}, {}, {}) },
+        "properties-file" to { PropertiesScreen(photo, LocalFileSystem(File("/")), {}) },
+        "properties-folder" to { PropertiesScreen(entries[0], LocalFileSystem(File("/")), {}) },
+        "batch-rename" to { BatchRenamePage(listOf("IMG_0412.jpg", "IMG_0413.jpg", "IMG_0414.jpg", "Holiday.png"), setOf("Notes.txt"), {}, {}) },
         "options" to { OptionsPage(false, false, SortOrder(), true, {}, {}, {}, {}, {}) },
         "preview-text" to { PreviewScreen(f("notes.txt", 2100), cache("notes.txt", "Shopping\n- bread\n- milk\n\nКупити хліб і молоко.\n日本語のメモ\n"), {}, {}, {}) },
         "preview-none" to { PreviewScreen(f("clip.mp4", 220_000_000), File("/nonexistent/clip.mp4"), {}, {}, {}) },
     )
+}
+
+private class OpRow(val title: String, val progress: Progress, val paused: Boolean)
+
+/** The folder with its operations card drawn from fixed progress, since a real operation cannot be frozen mid-way. */
+@Composable
+private fun FolderWithOps(state: BrowseState, rows: List<OpRow>) {
+    FolderScreen(state, mapOf("/storage/emulated/0" to "Internal storage"), null, remember { LazyListState() }, remember { LazyGridState() },
+        { androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) { for (r in rows) OperationRowContent(r.title, r.progress, r.paused, {}, {}, {}, {}) } },
+        {}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 }
 
 @Composable

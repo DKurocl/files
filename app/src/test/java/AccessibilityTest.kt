@@ -29,7 +29,7 @@ class AccessibilityTest {
 
     @Test fun everyTappableThingIsBigEnoughAndHasAName() {
         var index by mutableIntStateOf(0)
-        compose.setContent { FamilyTheme { Surface(Modifier.fillMaxSize(), color = Surfaces.page) { Screens.all[index].second() } } }
+        compose.setContent { androidx.compose.runtime.CompositionLocalProvider(ua.olex.family.LocalInline provides true) { FamilyTheme { Surface(Modifier.fillMaxSize(), color = Surfaces.page) { Screens.all[index].second() } } } }
         val problems = mutableListOf<String>()
         for (i in Screens.all.indices) {
             compose.runOnIdle { index = i }
