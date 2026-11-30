@@ -28,6 +28,12 @@ class RoutingAndStatesTest {
             assertFalse(p, RoutingFileSystem.isAppDataPath(p))
     }
 
+    @Test fun anAppsOwnFolderStaysLocal() {
+        val own = RoutingFileSystem.appDataExcept("ua.olex.files")
+        assertFalse(own("/storage/emulated/0/Android/data/ua.olex.files/files/x")); assertFalse(own("/storage/emulated/0/Android/obb/ua.olex.files"))
+        assertTrue(own("/storage/emulated/0/Android/data/ua.olex.files.other/x")); assertTrue(own("/storage/emulated/0/Android/data/com.example"))
+    }
+
     @Test fun eachPathGoesToItsOwnFileSystem() {
         routed.mkdirs("/Android/data/app"); routed.openWrite("/Android/data/app/a.txt").use { it.write(1) }
         routed.openWrite("/b.txt").use { it.write(2) }

@@ -46,7 +46,8 @@ fun rememberFilesServices(): FilesServices {
 fun createFilesServices(context: Context): FilesServices {
     val fs = LocalFileSystem(File("/"))
     val shizuku = ua.olex.files.fs.shizuku.ShizukuHost(context)
-    val routed = ua.olex.files.fs.RoutingFileSystem(fs, ua.olex.files.fs.shizuku.ShizukuFileSystem({ shizuku.service }))
+    val appData = ua.olex.files.fs.RoutingFileSystem.appDataExcept(context.packageName)
+    val routed = ua.olex.files.fs.RoutingFileSystem(fs, ua.olex.files.fs.shizuku.ShizukuFileSystem({ shizuku.service }), appData)
     val placePrefs = context.getSharedPreferences("places", Context.MODE_PRIVATE)
     val places = ua.olex.files.network.PlaceStore(placePrefs, ua.olex.files.network.CredentialVault(placePrefs, ::keystoreKey))
     val mounts = ua.olex.files.network.NetworkMountFileSystem(routed, { id ->
@@ -60,6 +61,6 @@ fun createFilesServices(context: Context): FilesServices {
         fs = fs, prefs = FilesPrefs(context), thumbnails = Thumbnails(context, { fs.toFile(it.path) }),
         volumes = { volumes(context) }, shortcuts = ::shortcuts, recent = { recentFiles(context) },
         launcher = SystemLauncher(context), hasAccess = { Environment.isExternalStorageManager() },
-        center = center, broker = broker, ops = OpsController(context, center, broker, trash, scope), tempDir = File(context.cacheDir, "archives"), browseFs = mounts, shizuku = shizuku, places = places, mounts = mounts,
+        center = center, broker = broker, ops = OpsController(context, center, broker, trash, scope), tempDir = File(context.cacheDir, "archives"), browseFs = mounts, shizuku = shizuku, places = places, mounts = mounts, isAppDataPath = appData,
     )
 }

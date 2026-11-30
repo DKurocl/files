@@ -37,5 +37,11 @@ class RoutingFileSystem(
 
         /** True for Android/data and Android/obb (and what is inside them) on any volume. */
         fun isAppDataPath(path: String): Boolean = appData.matches(path)
+
+        /** Like [isAppDataPath], but an app's own folder (Android/data/<package>) is its own to open, so it stays with the local file system. */
+        fun appDataExcept(ownPackage: String): (String) -> Boolean {
+            val own = Regex("^.*/Android/(data|obb)/" + Regex.escape(ownPackage) + "(/.*)?$")
+            return { path -> appData.matches(path) && !own.matches(path) }
+        }
     }
 }
