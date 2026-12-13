@@ -20,9 +20,9 @@ import ua.olex.files.model.SearchFilter
 import ua.olex.files.ops.Searcher
 
 /** The filters as the owner picks them: one choice from each row. */
-val typeChoices = listOf<Pair<String, Category?>>("Any" to null, "Images" to Category.Images, "Video" to Category.Video, "Audio" to Category.Audio, "Documents" to Category.Documents, "APKs" to Category.Apks, "Archives" to Category.Archives)
-val sizeChoices = listOf("Any" to 0L, "1 MB+" to 1_048_576L, "10 MB+" to 10_485_760L, "100 MB+" to 104_857_600L, "1 GB+" to 1_073_741_824L)
-val dateChoices = listOf("Any" to 0L, "Today" to 1L, "7 days" to 7L, "30 days" to 30L, "Year" to 365L)
+val typeChoices = listOf<Pair<String, Category?>>("Any type" to null, "Images" to Category.Images, "Video" to Category.Video, "Audio" to Category.Audio, "Documents" to Category.Documents, "APKs" to Category.Apks, "Archives" to Category.Archives)
+val sizeChoices = listOf("Any size" to 0L, "1 MB+" to 1_048_576L, "10 MB+" to 10_485_760L, "100 MB+" to 104_857_600L, "1 GB+" to 1_073_741_824L)
+val dateChoices = listOf("Any time" to 0L, "Today" to 1L, "7 days" to 7L, "30 days" to 30L, "12 months" to 365L)
 
 data class SearchState(val query: String = "", val type: Int = 0, val size: Int = 0, val date: Int = 0, val results: List<FileEntry> = emptyList(), val searching: Boolean = false, val capped: Boolean = false) {
     fun filter(now: Long): SearchFilter = SearchFilter(typeChoices[type].second, sizeChoices[size].second, dateChoices[date].second.let { if (it == 0L) 0 else now - it * 24 * 3600 * 1000 })

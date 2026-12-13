@@ -253,4 +253,4 @@ jobs:
           ls -l
           sha256sum -c SHA256SUMS
           gh release create "$tag" "$tag.apk" SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Files $GITHUB_RUN_NUMBER" --notes "Signed with the owner key. Install or update through Obtainium (filter ^files-)."
+            --title "$tag" --notes "Signed with the owner key. Install or update through Obtainium (filter ^files-)."

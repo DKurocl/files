@@ -68,8 +68,9 @@ fun StorageScreen(state: StorageState, volumes: List<Volume>, bottomBar: @Compos
                 FamilyGroup("What is using it", legend.map { c -> { place -> FamilyRow(place, c.label, Formatter.formatFileSize(context, state.report.byCategory.getValue(c)), leading = { Dot(c) }) } })
                 val r = state.report
                 val lists = listOf(
-                    StorageList.LargestFolders to "${r.largestFolders.size} folders",
-                    StorageList.LargestFiles to "${r.largestFiles.size} files",
+                    // The biggest one and its size say more than how many the list holds (it is capped).
+                    StorageList.LargestFolders to (r.largestFolders.firstOrNull()?.let { (folder, bytes) -> "${folder.name} · ${Formatter.formatFileSize(context, bytes)}" } ?: "None"),
+                    StorageList.LargestFiles to (r.largestFiles.firstOrNull()?.let { "${it.name} · ${Formatter.formatFileSize(context, it.size)}" } ?: "None"),
                     StorageList.Duplicates to "Files with the same content",
                     StorageList.OldDownloads to if (r.oldDownloads.isEmpty()) "Nothing older than 90 days" else "${r.oldDownloads.size} files, ${Formatter.formatFileSize(context, r.oldDownloads.sumOf { it.size })}",
                     StorageList.EmptyFolders to if (r.emptyFolders.isEmpty()) "None" else "${r.emptyFolders.size} folders",

@@ -2,10 +2,13 @@ package ua.olex.files
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
@@ -17,9 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import ua.olex.family.EmptyState
 import ua.olex.family.FamilyChip
 import ua.olex.family.FamilyRow
@@ -27,6 +32,7 @@ import ua.olex.family.Glyph
 import ua.olex.family.PageScaffold
 import ua.olex.family.ROW_GAP_DP
 import ua.olex.family.RowPlace
+import ua.olex.family.UiTokens
 import ua.olex.family.rememberHaptics
 import ua.olex.files.model.FileEntry
 import ua.olex.files.model.Paths
@@ -42,9 +48,9 @@ fun SearchScreen(state: SearchState, thumbnails: Thumbnails?, bottomBar: @Compos
     PageScaffold("Search", onBack = null, scroll = false, bottomBar = bottomBar) {
         OutlinedTextField(state.query, onQuery, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, label = { Text("Search files and folders") },
             keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { typeChoices.forEachIndexed { i, (label, _) -> FamilyChip(label, state.type == i, { onType(i) }) } }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { sizeChoices.forEachIndexed { i, (label, _) -> FamilyChip(label, state.size == i, { onSize(i) }) } }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { dateChoices.forEachIndexed { i, (label, _) -> FamilyChip(label, state.date == i, { onDate(i) }) } }
+        ChipLine { typeChoices.forEachIndexed { i, (label, _) -> FamilyChip(label, state.type == i, { onType(i) }) } }
+        ChipLine { sizeChoices.forEachIndexed { i, (label, _) -> FamilyChip(label, state.size == i, { onSize(i) }) } }
+        ChipLine { dateChoices.forEachIndexed { i, (label, _) -> FamilyChip(label, state.date == i, { onDate(i) }) } }
         when {
             state.query.isBlank() -> EmptyState(Glyph.SEARCH, "Search everything on the phone", "Type part of a name. Words can come in any order.")
             state.results.isEmpty() && !state.searching -> EmptyState(Glyph.SEARCH, "Nothing found", "No name has all of those words with these filters.")
@@ -64,3 +70,22 @@ fun SearchScreen(state: SearchState, thumbnails: Thumbnails?, bottomBar: @Compos
     }
 }
 
+/**
+ * One line of filter chips that scrolls sideways. It runs out under the screen edges, so the next
+ * chip peeks there instead of being cut at the page gutter; the first chip lines up with the page.
+ */
+@Composable
+private fun ChipLine(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth()
+            .layout { measurable, constraints ->
+                val gutter = UiTokens.pageGutter.roundToPx()
+                val line = measurable.measure(constraints.offset(horizontal = 2 * gutter))
+                layout(line.width - 2 * gutter, line.height) { line.place(-gutter, 0) }
+            }
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = UiTokens.pageGutter),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
+}
