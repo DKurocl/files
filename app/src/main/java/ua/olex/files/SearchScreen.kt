@@ -10,23 +10,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import ua.olex.family.EmptyState
 import ua.olex.family.FamilyChip
+import ua.olex.family.DirectorySearch
 import ua.olex.family.FamilyRow
 import ua.olex.family.Glyph
 import ua.olex.family.PageScaffold
@@ -43,11 +42,14 @@ import ua.olex.files.model.Paths
 fun SearchScreen(state: SearchState, thumbnails: Thumbnails?, bottomBar: @Composable () -> Unit, onQuery: (String) -> Unit, onType: (Int) -> Unit, onSize: (Int) -> Unit, onDate: (Int) -> Unit, onOpen: (FileEntry) -> Unit, onReveal: (FileEntry) -> Unit) {
     val context = LocalContext.current
     val haptics = rememberHaptics()
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (state.query.isEmpty()) runCatching { focus.requestFocus() } }
+    // The family search pill (kit DirectorySearch): open and typing when the tab opens empty, as before;
+    // Back on the pill clears the words and closes it.
+    var editing by rememberSaveable { mutableStateOf(true) }
+    var keyboard by remember { mutableStateOf(state.query.isEmpty()) }
     PageScaffold("Search", onBack = null, scroll = false, bottomBar = bottomBar) {
-        OutlinedTextField(state.query, onQuery, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true, label = { Text("Search files and folders") },
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Search))
+        DirectorySearch("Search files and folders", state.query, editing, onQuery,
+            onOpen = { editing = true; keyboard = true }, onClose = { onQuery(""); editing = false },
+            requestKeyboard = keyboard, onKeyboardRequested = { keyboard = false })
         ChipLine { typeChoices.forEachIndexed { i, (label, _) -> FamilyChip(label, state.type == i, { onType(i) }) } }
         ChipLine { sizeChoices.forEachIndexed { i, (label, _) -> FamilyChip(label, state.size == i, { onSize(i) }) } }
         ChipLine { dateChoices.forEachIndexed { i, (label, _) -> FamilyChip(label, state.date == i, { onDate(i) }) } }

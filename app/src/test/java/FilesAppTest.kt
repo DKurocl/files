@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.longClick
 import java.io.File
@@ -348,7 +349,7 @@ class FilesAppTest {
         rule.onNodeWithText("More").performClick(); rule.waitForIdle()
         rule.onNodeWithText("Compress").performClick(); rule.waitForIdle()
         rule.onNodeWithText("7z").performClick()
-        rule.onNode(hasText("Create") and hasClickAction()).performClick()
+        rule.onNode(hasContentDescription("Create") and hasClickAction()).performClick()
         waitFor("archive made") { root.listFiles { f -> f.name.endsWith(".7z") }!!.isNotEmpty() }
         val made = root.listFiles { f -> f.name.endsWith(".7z") }!!.single()
         ua.olex.files.archive.Archives.open(made).use { r -> assertEquals(setOf("Notes.txt", "data.bin"), r.entries.map { it.path }.toSet()) }
@@ -410,7 +411,7 @@ class FilesAppTest {
         rule.onNode(hasText("Server") and hasSetTextAction()).performTextInput("work.example")
         rule.onNode(hasText("Username") and hasSetTextAction()).performTextInput("olex")
         rule.onNode(hasText("Password") and hasSetTextAction()).performTextInput("hunter2")
-        rule.onNode(hasText("Save") and hasClickAction()).performClick(); rule.waitForIdle()
+        rule.onNode(hasContentDescription("Save") and hasClickAction()).performClick(); rule.waitForIdle()
         rule.waitUntil(10_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("Work server") > 0 }
         val saved = placeStore.all().single()
         assertEquals("work.example", saved.host); assertEquals(22, saved.port); assertEquals(ua.olex.files.network.Protocol.Sftp, saved.protocol)
@@ -424,7 +425,7 @@ class FilesAppTest {
         rule.onNodeWithText("SFTP").performClick(); rule.waitForIdle()
         rule.onNode(hasText("Server") and hasSetTextAction()).performTextInput("127.0.0.1")
         rule.onNode(hasText("Port") and hasSetTextAction()).performTextInput("1")
-        rule.onNode(hasText("Test") and hasClickAction()).performClick()
+        rule.onNode(hasText("Test connection") and hasClickAction()).performClick()
         rule.waitUntil(20_000) { rule.waitForIdle(); rule.onAllNodesWithTextCount("Could not connect", substring = true) > 0 }
     }
 

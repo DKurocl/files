@@ -349,7 +349,7 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                 is FolderDialog.Rename -> NameDialog("Rename", Paths.name(d.path), "Rename", { name -> dialog = null; vm.rename(d.path, name) }, { dialog = null }, selectStem = true)
                 is FolderDialog.DeleteForever -> ConfirmDialog("Delete forever?", "${d.paths.size} item${if (d.paths.size == 1) "" else "s"} will be removed for good. This cannot be undone.", "Delete",
                     { dialog = null; vm.clearSelection(); beforeOperation(); services.ops.deleteForever(d.paths) }, { dialog = null }, danger = true)
-                is FolderDialog.Compress -> CompressDialog(
+                is FolderDialog.Compress -> CompressPage(
                     defaultName = if (d.paths.size == 1) Paths.name(d.paths[0]) else Paths.name(state.path ?: "").ifEmpty { "Archive" },
                     onCreate = { format, name, password ->
                         dialog = null; vm.clearSelection(); beforeOperation()
@@ -380,7 +380,7 @@ fun FilesApp(services: FilesServices, vm: BrowseViewModel) {
                 }
             }
             placeDialog?.let { d ->
-                PlaceDialog(d.place, placeTest,
+                PlacePage(d.place, placeTest,
                     onTest = { place, typed ->
                         placeTest = "Connecting..."
                         scope.launch(Dispatchers.IO) {

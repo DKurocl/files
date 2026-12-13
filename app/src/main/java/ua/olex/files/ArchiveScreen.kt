@@ -131,23 +131,21 @@ fun ExtractDialog(archiveName: String, count: String, onExtract: (intoNewFolder:
     }
 }
 
-/** Packing the selection: a name, a format, and a password for the two formats that have one. */
+/** Packing the selection, on its own page: a name, a format, and a password for the two formats that have one. Create is the one main action. */
 @Composable
-fun CompressDialog(defaultName: String, onCreate: (format: ArchiveFormat, name: String, password: String?) -> Unit, onDismiss: () -> Unit) {
+fun CompressPage(defaultName: String, onCreate: (format: ArchiveFormat, name: String, password: String?) -> Unit, onDismiss: () -> Unit) {
     val formats = ArchiveFormat.entries.filter { it.writable }
     var format by remember { mutableStateOf(ArchiveFormat.Zip) }
     var name by remember { mutableStateOf(defaultName) }
     var password by remember { mutableStateOf("") }
-    FamilyDialog(onDismiss) {
-        Text("Compress", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurface)
+    val fab = ua.olex.family.rememberFabState()
+    ua.olex.family.PageScaffold("Compress", onDismiss, fab = fab, floatingActionButton = {
+        if (name.isNotBlank()) ua.olex.family.FamilyFab("Create", ua.olex.family.Glyph.FOLDER_ZIP, fab, { onCreate(format, name, password.takeIf { format.supportsPassword && it.isNotEmpty() }) })
+    }) {
         OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Name") }, suffix = { Text(".${format.extension}") }, keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (f in formats) ua.olex.family.FamilyChip(f.label, f == format, { format = f })
         }
         if (format.supportsPassword) OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Password (optional)") }, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Cancel") }
-            TextButton(onClick = { onCreate(format, name, password.takeIf { format.supportsPassword && it.isNotEmpty() }) }, modifier = Modifier.heightIn(min = 48.dp), enabled = name.isNotBlank()) { Text("Create") }
-        }
     }
 }
